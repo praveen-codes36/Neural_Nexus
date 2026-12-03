@@ -1,0 +1,72 @@
+"""Relational database configuration, ORM models, initialization, and data access."""
+
+from engine.db.database import (
+    DEFAULT_SQLITE_PATH,
+    create_db_engine,
+    create_get_db,
+    create_session_factory,
+    get_database_url,
+    get_db,
+    get_engine,
+    get_session_factory,
+    session_scope,
+)
+from engine.db.importer import (
+    ImportConflictError,
+    ImportResult,
+    import_dataset_from_dir,
+    import_processed_dataset,
+)
+from engine.db.init_db import SCHEMA_VERSION, init_db
+from engine.db.repositories import InstitutionalRepository
+from engine.db.models import (
+    Base,
+    Cohort,
+    Department,
+    ExamDay,
+    Personnel,
+    PersonnelAvailability,
+    PersonnelUnavailability,
+    PolicyEntry,
+    Registration,
+    Room,
+    RoomAvailability,
+    Seat,
+    Slot,
+    Student,
+    Subject,
+)
+
+__all__ = [
+    "Base",
+    "Cohort",
+    "DEFAULT_SQLITE_PATH",
+    "Department",
+    "ExamDay",
+    "ImportConflictError",
+    "ImportResult",
+    "InstitutionalRepository",
+    "Personnel",
+    "PersonnelAvailability",
+    "PersonnelUnavailability",
+    "PolicyEntry",
+    "Registration",
+    "Room",
+    "RoomAvailability",
+    "SCHEMA_VERSION",
+    "Seat",
+    "Slot",
+    "Student",
+    "Subject",
+    "create_db_engine",
+    "create_get_db",
+    "create_session_factory",
+    "get_database_url",
+    "get_db",
+    "get_engine",
+    "get_session_factory",
+    "import_dataset_from_dir",
+    "import_processed_dataset",
+    "init_db",
+    "session_scope",
+]
