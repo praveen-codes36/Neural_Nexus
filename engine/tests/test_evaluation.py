@@ -322,8 +322,8 @@ def test_real_v4_end_to_end_system_and_exports(tmp_path: Path) -> None:
         pytest.skip("V4 institutional SQLite database not present.")
 
     final = run_complete_system(
-        solver_config=SolverConfig(max_time_seconds=12.0, num_search_workers=4),
-        allocation_config=AllocationConfig(max_time_seconds=20.0, num_search_workers=4),
+        solver_config=SolverConfig(max_time_seconds=12.0, num_search_workers=1, random_seed=42),
+        allocation_config=AllocationConfig(max_time_seconds=20.0, num_search_workers=4, random_seed=42),
         enable_targeted_refinement=True,
     )
     assert final.is_successful is True

@@ -382,9 +382,10 @@ def solve_rooms_and_seating(
         )
 
         solver = cp_model.CpSolver()
-        solver.parameters.max_time_in_seconds = max(1.0, float(time_limit_seconds))
+        solver.parameters.max_time_in_seconds = max(1.0, min(8.0, float(time_limit_seconds)))
         solver.parameters.num_search_workers = int(config.num_search_workers)
         solver.parameters.random_seed = int(config.random_seed)
+        solver.parameters.relative_gap_limit = 0.03
         raw_status = solver.Solve(model)
 
         status_map = {
