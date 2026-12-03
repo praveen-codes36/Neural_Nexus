@@ -1,0 +1,1170 @@
+{
+  "is_valid": true,
+  "total_checks": 11,
+  "passed_checks": 11,
+  "failed_checks": 0,
+  "error_count": 0,
+  "warning_count": 4,
+  "errors": [],
+  "warnings": [
+    {
+      "check": "date_ranges",
+      "overlapping_interval_count": 2,
+      "overlaps": [
+        {
+          "person_id": "TA08",
+          "interval_a": {
+            "start_date": "2027-01-20",
+            "end_date": "2027-01-24",
+            "scope": "full_day"
+          },
+          "interval_b": {
+            "start_date": "2027-01-22",
+            "end_date": "2027-01-23",
+            "scope": "full_day"
+          }
+        },
+        {
+          "person_id": "TA19",
+          "interval_a": {
+            "start_date": "2027-01-22",
+            "end_date": "2027-01-22",
+            "scope": "full_day"
+          },
+          "interval_b": {
+            "start_date": "2027-01-22",
+            "end_date": "2027-01-24",
+            "scope": "full_day"
+          }
+        }
+      ],
+      "message": "Found 2 overlapping/nested unavailability interval pair(s); union semantics apply."
+    },
+    {
+      "check": "date_ranges",
+      "non_exam_day_only_intervals": 5,
+      "message": "5 unavailability row(s) span only inactive (non-exam) calendar dates."
+    },
+    {
+      "check": "seat_identity",
+      "repeated_seat_id_rows": 190,
+      "message": "seat_id is repeated across rooms (expected); always key seats by (room_id, seat_id)."
+    },
+    {
+      "check": "personnel_quotas",
+      "ta_null_regular_quota": 23,
+      "message": "Preserved 23 intentional null regular_quota value(s) on Teaching Assistant rows."
+    }
+  ],
+  "table_statistics": {
+    "cohorts": {
+      "row_count": 32,
+      "column_count": 3,
+      "null_cells": 0,
+      "dtypes": {
+        "department": "string",
+        "semester": "int64",
+        "student_count": "int64"
+      }
+    },
+    "departments": {
+      "row_count": 8,
+      "column_count": 2,
+      "null_cells": 0,
+      "dtypes": {
+        "department": "string",
+        "student_count": "int64"
+      }
+    },
+    "exam_days": {
+      "row_count": 14,
+      "column_count": 2,
+      "null_cells": 0,
+      "dtypes": {
+        "date": "object",
+        "is_exam_day": "bool"
+      }
+    },
+    "personnel": {
+      "row_count": 63,
+      "column_count": 6,
+      "null_cells": 23,
+      "dtypes": {
+        "person_id": "string",
+        "designation": "string",
+        "department": "string",
+        "requires_ground_floor": "bool",
+        "regular_quota": "Int64",
+        "reserve_quota": "int64"
+      }
+    },
+    "personnel_availability": {
+      "row_count": 1260,
+      "column_count": 3,
+      "null_cells": 0,
+      "dtypes": {
+        "person_id": "string",
+        "slot_id": "string",
+        "available": "bool"
+      }
+    },
+    "personnel_unavailability": {
+      "row_count": 46,
+      "column_count": 4,
+      "null_cells": 0,
+      "dtypes": {
+        "person_id": "string",
+        "start_date": "object",
+        "end_date": "object",
+        "scope": "string"
+      }
+    },
+    "policy": {
+      "row_count": 16,
+      "column_count": 2,
+      "null_cells": 0,
+      "dtypes": {
+        "parameter": "string",
+        "value": "string"
+      }
+    },
+    "registrations": {
+      "row_count": 3016,
+      "column_count": 2,
+      "null_cells": 0,
+      "dtypes": {
+        "student_id": "string",
+        "exam_id": "string"
+      }
+    },
+    "room_availability": {
+      "row_count": 140,
+      "column_count": 3,
+      "null_cells": 0,
+      "dtypes": {
+        "room_id": "string",
+        "slot_id": "string",
+        "available": "bool"
+      }
+    },
+    "rooms": {
+      "row_count": 7,
+      "column_count": 9,
+      "null_cells": 0,
+      "dtypes": {
+        "room_id": "string",
+        "building": "string",
+        "floor": "int64",
+        "exam_capacity": "int64",
+        "rows": "int64",
+        "columns": "int64",
+        "accessible": "bool",
+        "room_type": "string",
+        "required_tas": "int64"
+      }
+    },
+    "seats": {
+      "row_count": 250,
+      "column_count": 4,
+      "null_cells": 0,
+      "dtypes": {
+        "room_id": "string",
+        "seat_id": "string",
+        "row": "int64",
+        "column": "int64"
+      }
+    },
+    "slots": {
+      "row_count": 20,
+      "column_count": 4,
+      "null_cells": 0,
+      "dtypes": {
+        "slot_id": "string",
+        "date": "object",
+        "start_time": "object",
+        "end_time": "object"
+      }
+    },
+    "students": {
+      "row_count": 600,
+      "column_count": 4,
+      "null_cells": 0,
+      "dtypes": {
+        "student_id": "string",
+        "department": "string",
+        "semester": "int64",
+        "requires_ground_floor": "bool"
+      }
+    },
+    "subjects": {
+      "row_count": 161,
+      "column_count": 5,
+      "null_cells": 0,
+      "dtypes": {
+        "exam_id": "string",
+        "department": "string",
+        "semester": "int64",
+        "subject_name": "string",
+        "duration_minutes": "int64"
+      }
+    }
+  },
+  "referential_integrity_summary": {
+    "total_relationships": 15,
+    "valid_relationships": 15,
+    "invalid_relationships": 0,
+    "relationships": [
+      {
+        "referencing_table": "cohorts",
+        "referencing_columns": [
+          "department"
+        ],
+        "referenced_table": "departments",
+        "referenced_columns": [
+          "department"
+        ],
+        "total_referencing_rows": 32,
+        "non_null_referencing_rows": 32,
+        "distinct_referencing_keys": 8,
+        "total_referenced_keys": 8,
+        "matched_referenced_keys": 8,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "students",
+        "referencing_columns": [
+          "department"
+        ],
+        "referenced_table": "departments",
+        "referenced_columns": [
+          "department"
+        ],
+        "total_referencing_rows": 600,
+        "non_null_referencing_rows": 600,
+        "distinct_referencing_keys": 8,
+        "total_referenced_keys": 8,
+        "matched_referenced_keys": 8,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "students",
+        "referencing_columns": [
+          "department",
+          "semester"
+        ],
+        "referenced_table": "cohorts",
+        "referenced_columns": [
+          "department",
+          "semester"
+        ],
+        "total_referencing_rows": 600,
+        "non_null_referencing_rows": 600,
+        "distinct_referencing_keys": 32,
+        "total_referenced_keys": 32,
+        "matched_referenced_keys": 32,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "subjects",
+        "referencing_columns": [
+          "department"
+        ],
+        "referenced_table": "departments",
+        "referenced_columns": [
+          "department"
+        ],
+        "total_referencing_rows": 161,
+        "non_null_referencing_rows": 161,
+        "distinct_referencing_keys": 8,
+        "total_referenced_keys": 8,
+        "matched_referenced_keys": 8,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "subjects",
+        "referencing_columns": [
+          "department",
+          "semester"
+        ],
+        "referenced_table": "cohorts",
+        "referenced_columns": [
+          "department",
+          "semester"
+        ],
+        "total_referencing_rows": 161,
+        "non_null_referencing_rows": 161,
+        "distinct_referencing_keys": 32,
+        "total_referenced_keys": 32,
+        "matched_referenced_keys": 32,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "registrations",
+        "referencing_columns": [
+          "student_id"
+        ],
+        "referenced_table": "students",
+        "referenced_columns": [
+          "student_id"
+        ],
+        "total_referencing_rows": 3016,
+        "non_null_referencing_rows": 3016,
+        "distinct_referencing_keys": 600,
+        "total_referenced_keys": 600,
+        "matched_referenced_keys": 600,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "registrations",
+        "referencing_columns": [
+          "exam_id"
+        ],
+        "referenced_table": "subjects",
+        "referenced_columns": [
+          "exam_id"
+        ],
+        "total_referencing_rows": 3016,
+        "non_null_referencing_rows": 3016,
+        "distinct_referencing_keys": 161,
+        "total_referenced_keys": 161,
+        "matched_referenced_keys": 161,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "personnel",
+        "referencing_columns": [
+          "department"
+        ],
+        "referenced_table": "departments",
+        "referenced_columns": [
+          "department"
+        ],
+        "total_referencing_rows": 63,
+        "non_null_referencing_rows": 63,
+        "distinct_referencing_keys": 8,
+        "total_referenced_keys": 8,
+        "matched_referenced_keys": 8,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "personnel_availability",
+        "referencing_columns": [
+          "person_id"
+        ],
+        "referenced_table": "personnel",
+        "referenced_columns": [
+          "person_id"
+        ],
+        "total_referencing_rows": 1260,
+        "non_null_referencing_rows": 1260,
+        "distinct_referencing_keys": 63,
+        "total_referenced_keys": 63,
+        "matched_referenced_keys": 63,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "personnel_availability",
+        "referencing_columns": [
+          "slot_id"
+        ],
+        "referenced_table": "slots",
+        "referenced_columns": [
+          "slot_id"
+        ],
+        "total_referencing_rows": 1260,
+        "non_null_referencing_rows": 1260,
+        "distinct_referencing_keys": 20,
+        "total_referenced_keys": 20,
+        "matched_referenced_keys": 20,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "personnel_unavailability",
+        "referencing_columns": [
+          "person_id"
+        ],
+        "referenced_table": "personnel",
+        "referenced_columns": [
+          "person_id"
+        ],
+        "total_referencing_rows": 46,
+        "non_null_referencing_rows": 46,
+        "distinct_referencing_keys": 42,
+        "total_referenced_keys": 63,
+        "matched_referenced_keys": 42,
+        "parent_coverage_ratio": 0.6667,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "seats",
+        "referencing_columns": [
+          "room_id"
+        ],
+        "referenced_table": "rooms",
+        "referenced_columns": [
+          "room_id"
+        ],
+        "total_referencing_rows": 250,
+        "non_null_referencing_rows": 250,
+        "distinct_referencing_keys": 7,
+        "total_referenced_keys": 7,
+        "matched_referenced_keys": 7,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "room_availability",
+        "referencing_columns": [
+          "room_id"
+        ],
+        "referenced_table": "rooms",
+        "referenced_columns": [
+          "room_id"
+        ],
+        "total_referencing_rows": 140,
+        "non_null_referencing_rows": 140,
+        "distinct_referencing_keys": 7,
+        "total_referenced_keys": 7,
+        "matched_referenced_keys": 7,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "room_availability",
+        "referencing_columns": [
+          "slot_id"
+        ],
+        "referenced_table": "slots",
+        "referenced_columns": [
+          "slot_id"
+        ],
+        "total_referencing_rows": 140,
+        "non_null_referencing_rows": 140,
+        "distinct_referencing_keys": 20,
+        "total_referenced_keys": 20,
+        "matched_referenced_keys": 20,
+        "parent_coverage_ratio": 1.0,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      },
+      {
+        "referencing_table": "slots",
+        "referencing_columns": [
+          "date"
+        ],
+        "referenced_table": "exam_days",
+        "referenced_columns": [
+          "date"
+        ],
+        "total_referencing_rows": 20,
+        "non_null_referencing_rows": 20,
+        "distinct_referencing_keys": 10,
+        "total_referenced_keys": 14,
+        "matched_referenced_keys": 10,
+        "parent_coverage_ratio": 0.7143,
+        "invalid_reference_count": 0,
+        "invalid_distinct_count": 0,
+        "invalid_sample_values": [],
+        "is_valid": true,
+        "parent_key_unique": true,
+        "cardinality": "many-to-one"
+      }
+    ]
+  },
+  "availability_consistency_summary": {
+    "personnel_availability_rows": 1260,
+    "personnel_available_slots": 1122,
+    "personnel_unavailable_slots": 138,
+    "room_availability_rows": 140,
+    "room_available_slots": 133,
+    "room_unavailable_slots": 7,
+    "unavailability_consistency": {
+      "expected_unavailable_count": 138,
+      "actual_unavailable_count": 138,
+      "missing_from_matrix_count": 0,
+      "extra_in_matrix_count": 0,
+      "mismatch_count": 0,
+      "is_consistent": true,
+      "authoritative_source": "personnel_availability"
+    }
+  },
+  "aggregate_verification_summary": {
+    "department_count_checked": 8,
+    "department_discrepancies": 0,
+    "cohort_count_checked": 32,
+    "cohort_discrepancies": 0,
+    "rooms_checked": 7,
+    "ta_discrepancies": 0,
+    "accessibility_discrepancies": 0
+  },
+  "checks": [
+    {
+      "name": "required_columns",
+      "passed": true,
+      "error_count": 0,
+      "warning_count": 0,
+      "errors": [],
+      "warnings": [],
+      "details": {
+        "checked_tables": 14,
+        "extra_columns": {}
+      }
+    },
+    {
+      "name": "primary_keys",
+      "passed": true,
+      "error_count": 0,
+      "warning_count": 0,
+      "errors": [],
+      "warnings": [],
+      "details": {
+        "primary_keys": {
+          "departments": [
+            "department"
+          ],
+          "cohorts": [
+            "department",
+            "semester"
+          ],
+          "students": [
+            "student_id"
+          ],
+          "subjects": [
+            "exam_id"
+          ],
+          "registrations": [
+            "student_id",
+            "exam_id"
+          ],
+          "personnel": [
+            "person_id"
+          ],
+          "personnel_availability": [
+            "person_id",
+            "slot_id"
+          ],
+          "personnel_unavailability": [
+            "person_id",
+            "start_date",
+            "end_date",
+            "scope"
+          ],
+          "rooms": [
+            "room_id"
+          ],
+          "seats": [
+            "room_id",
+            "seat_id"
+          ],
+          "room_availability": [
+            "room_id",
+            "slot_id"
+          ],
+          "exam_days": [
+            "date"
+          ],
+          "slots": [
+            "slot_id"
+          ],
+          "policy": [
+            "parameter"
+          ]
+        }
+      }
+    },
+    {
+      "name": "foreign_keys",
+      "passed": true,
+      "error_count": 0,
+      "warning_count": 0,
+      "errors": [],
+      "warnings": [],
+      "details": {
+        "total_relationships": 15,
+        "valid_relationships": 15,
+        "invalid_relationships": 0,
+        "relationships": [
+          {
+            "referencing_table": "cohorts",
+            "referencing_columns": [
+              "department"
+            ],
+            "referenced_table": "departments",
+            "referenced_columns": [
+              "department"
+            ],
+            "total_referencing_rows": 32,
+            "non_null_referencing_rows": 32,
+            "distinct_referencing_keys": 8,
+            "total_referenced_keys": 8,
+            "matched_referenced_keys": 8,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "students",
+            "referencing_columns": [
+              "department"
+            ],
+            "referenced_table": "departments",
+            "referenced_columns": [
+              "department"
+            ],
+            "total_referencing_rows": 600,
+            "non_null_referencing_rows": 600,
+            "distinct_referencing_keys": 8,
+            "total_referenced_keys": 8,
+            "matched_referenced_keys": 8,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "students",
+            "referencing_columns": [
+              "department",
+              "semester"
+            ],
+            "referenced_table": "cohorts",
+            "referenced_columns": [
+              "department",
+              "semester"
+            ],
+            "total_referencing_rows": 600,
+            "non_null_referencing_rows": 600,
+            "distinct_referencing_keys": 32,
+            "total_referenced_keys": 32,
+            "matched_referenced_keys": 32,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "subjects",
+            "referencing_columns": [
+              "department"
+            ],
+            "referenced_table": "departments",
+            "referenced_columns": [
+              "department"
+            ],
+            "total_referencing_rows": 161,
+            "non_null_referencing_rows": 161,
+            "distinct_referencing_keys": 8,
+            "total_referenced_keys": 8,
+            "matched_referenced_keys": 8,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "subjects",
+            "referencing_columns": [
+              "department",
+              "semester"
+            ],
+            "referenced_table": "cohorts",
+            "referenced_columns": [
+              "department",
+              "semester"
+            ],
+            "total_referencing_rows": 161,
+            "non_null_referencing_rows": 161,
+            "distinct_referencing_keys": 32,
+            "total_referenced_keys": 32,
+            "matched_referenced_keys": 32,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "registrations",
+            "referencing_columns": [
+              "student_id"
+            ],
+            "referenced_table": "students",
+            "referenced_columns": [
+              "student_id"
+            ],
+            "total_referencing_rows": 3016,
+            "non_null_referencing_rows": 3016,
+            "distinct_referencing_keys": 600,
+            "total_referenced_keys": 600,
+            "matched_referenced_keys": 600,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "registrations",
+            "referencing_columns": [
+              "exam_id"
+            ],
+            "referenced_table": "subjects",
+            "referenced_columns": [
+              "exam_id"
+            ],
+            "total_referencing_rows": 3016,
+            "non_null_referencing_rows": 3016,
+            "distinct_referencing_keys": 161,
+            "total_referenced_keys": 161,
+            "matched_referenced_keys": 161,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "personnel",
+            "referencing_columns": [
+              "department"
+            ],
+            "referenced_table": "departments",
+            "referenced_columns": [
+              "department"
+            ],
+            "total_referencing_rows": 63,
+            "non_null_referencing_rows": 63,
+            "distinct_referencing_keys": 8,
+            "total_referenced_keys": 8,
+            "matched_referenced_keys": 8,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "personnel_availability",
+            "referencing_columns": [
+              "person_id"
+            ],
+            "referenced_table": "personnel",
+            "referenced_columns": [
+              "person_id"
+            ],
+            "total_referencing_rows": 1260,
+            "non_null_referencing_rows": 1260,
+            "distinct_referencing_keys": 63,
+            "total_referenced_keys": 63,
+            "matched_referenced_keys": 63,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "personnel_availability",
+            "referencing_columns": [
+              "slot_id"
+            ],
+            "referenced_table": "slots",
+            "referenced_columns": [
+              "slot_id"
+            ],
+            "total_referencing_rows": 1260,
+            "non_null_referencing_rows": 1260,
+            "distinct_referencing_keys": 20,
+            "total_referenced_keys": 20,
+            "matched_referenced_keys": 20,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "personnel_unavailability",
+            "referencing_columns": [
+              "person_id"
+            ],
+            "referenced_table": "personnel",
+            "referenced_columns": [
+              "person_id"
+            ],
+            "total_referencing_rows": 46,
+            "non_null_referencing_rows": 46,
+            "distinct_referencing_keys": 42,
+            "total_referenced_keys": 63,
+            "matched_referenced_keys": 42,
+            "parent_coverage_ratio": 0.6667,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "seats",
+            "referencing_columns": [
+              "room_id"
+            ],
+            "referenced_table": "rooms",
+            "referenced_columns": [
+              "room_id"
+            ],
+            "total_referencing_rows": 250,
+            "non_null_referencing_rows": 250,
+            "distinct_referencing_keys": 7,
+            "total_referenced_keys": 7,
+            "matched_referenced_keys": 7,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "room_availability",
+            "referencing_columns": [
+              "room_id"
+            ],
+            "referenced_table": "rooms",
+            "referenced_columns": [
+              "room_id"
+            ],
+            "total_referencing_rows": 140,
+            "non_null_referencing_rows": 140,
+            "distinct_referencing_keys": 7,
+            "total_referenced_keys": 7,
+            "matched_referenced_keys": 7,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "room_availability",
+            "referencing_columns": [
+              "slot_id"
+            ],
+            "referenced_table": "slots",
+            "referenced_columns": [
+              "slot_id"
+            ],
+            "total_referencing_rows": 140,
+            "non_null_referencing_rows": 140,
+            "distinct_referencing_keys": 20,
+            "total_referenced_keys": 20,
+            "matched_referenced_keys": 20,
+            "parent_coverage_ratio": 1.0,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          },
+          {
+            "referencing_table": "slots",
+            "referencing_columns": [
+              "date"
+            ],
+            "referenced_table": "exam_days",
+            "referenced_columns": [
+              "date"
+            ],
+            "total_referencing_rows": 20,
+            "non_null_referencing_rows": 20,
+            "distinct_referencing_keys": 10,
+            "total_referenced_keys": 14,
+            "matched_referenced_keys": 10,
+            "parent_coverage_ratio": 0.7143,
+            "invalid_reference_count": 0,
+            "invalid_distinct_count": 0,
+            "invalid_sample_values": [],
+            "is_valid": true,
+            "parent_key_unique": true,
+            "cardinality": "many-to-one"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registrations",
+      "passed": true,
+      "error_count": 0,
+      "warning_count": 0,
+      "errors": [],
+      "warnings": [],
+      "details": {
+        "total_registrations": 3016,
+        "distinct_students": 600,
+        "distinct_exams": 161,
+        "cohort_mismatches": 0
+      }
+    },
+    {
+      "name": "availability",
+      "passed": true,
+      "error_count": 0,
+      "warning_count": 0,
+      "errors": [],
+      "warnings": [],
+      "details": {
+        "personnel_availability_rows": 1260,
+        "personnel_available_slots": 1122,
+        "personnel_unavailable_slots": 138,
+        "room_availability_rows": 140,
+        "room_available_slots": 133,
+        "room_unavailable_slots": 7
+      }
+    },
+    {
+      "name": "date_ranges",
+      "passed": true,
+      "error_count": 0,
+      "warning_count": 2,
+      "errors": [],
+      "warnings": [
+        {
+          "overlapping_interval_count": 2,
+          "overlaps": [
+            {
+              "person_id": "TA08",
+              "interval_a": {
+                "start_date": "2027-01-20",
+                "end_date": "2027-01-24",
+                "scope": "full_day"
+              },
+              "interval_b": {
+                "start_date": "2027-01-22",
+                "end_date": "2027-01-23",
+                "scope": "full_day"
+              }
+            },
+            {
+              "person_id": "TA19",
+              "interval_a": {
+                "start_date": "2027-01-22",
+                "end_date": "2027-01-22",
+                "scope": "full_day"
+              },
+              "interval_b": {
+                "start_date": "2027-01-22",
+                "end_date": "2027-01-24",
+                "scope": "full_day"
+              }
+            }
+          ],
+          "message": "Found 2 overlapping/nested unavailability interval pair(s); union semantics apply."
+        },
+        {
+          "non_exam_day_only_intervals": 5,
+          "message": "5 unavailability row(s) span only inactive (non-exam) calendar dates."
+        }
+      ],
+      "details": {
+        "active_exam_days": 10,
+        "inactive_calendar_days": 4,
+        "total_slots": 20,
+        "unavailability_rows": 46,
+        "overlapping_intervals": 2,
+        "non_exam_day_only_intervals": 5
+      }
+    },
+    {
+      "name": "seat_identity",
+      "passed": true,
+      "error_count": 0,
+      "warning_count": 1,
+      "errors": [],
+      "warnings": [
+        {
+          "repeated_seat_id_rows": 190,
+          "message": "seat_id is repeated across rooms (expected); always key seats by (room_id, seat_id)."
+        }
+      ],
+      "details": {
+        "total_seats": 250,
+        "unique_seat_id_strings": 60,
+        "rooms_checked": 7
+      }
+    },
+    {
+      "name": "policy",
+      "passed": true,
+      "error_count": 0,
+      "warning_count": 0,
+      "errors": [],
+      "warnings": [],
+      "details": {
+        "parameter_count": 16
+      }
+    },
+    {
+      "name": "unavailability_consistency",
+      "passed": true,
+      "error_count": 0,
+      "warning_count": 0,
+      "errors": [],
+      "warnings": [],
+      "details": {
+        "expected_unavailable_count": 138,
+        "actual_unavailable_count": 138,
+        "missing_from_matrix_count": 0,
+        "extra_in_matrix_count": 0,
+        "mismatch_count": 0,
+        "is_consistent": true,
+        "authoritative_source": "personnel_availability"
+      }
+    },
+    {
+      "name": "derived_aggregates",
+      "passed": true,
+      "error_count": 0,
+      "warning_count": 0,
+      "errors": [],
+      "warnings": [],
+      "details": {
+        "department_count_checked": 8,
+        "department_discrepancies": 0,
+        "cohort_count_checked": 32,
+        "cohort_discrepancies": 0,
+        "rooms_checked": 7,
+        "ta_discrepancies": 0,
+        "accessibility_discrepancies": 0
+      }
+    },
+    {
+      "name": "personnel_quotas",
+      "passed": true,
+      "error_count": 0,
+      "warning_count": 1,
+      "errors": [],
+      "warnings": [
+        {
+          "ta_null_regular_quota": 23,
+          "message": "Preserved 23 intentional null regular_quota value(s) on Teaching Assistant rows."
+        }
+      ],
+      "details": {
+        "faculty_count": 40,
+        "ta_count": 23,
+        "ta_null_regular_quota": 23,
+        "total_faculty_regular_quota": 108,
+        "total_reserve_quota": 40
+      }
+    }
+  ]
+}
