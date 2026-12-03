@@ -199,12 +199,33 @@ def inspect_duplicates(
     }
 
 
+_NON_KEY_MEASURE_NAMES = {
+    "student_count",
+    "exam_capacity",
+    "rows",
+    "columns",
+    "value",
+    "subject_name",
+    "required_tas",
+    "duration_minutes",
+}
+
+
+def _is_non_key_attribute(col_name: str) -> bool:
+    """Return True for numeric measures or descriptive labels unsuitable as PKs."""
+    return col_name in _NON_KEY_MEASURE_NAMES or col_name.endswith("_count")
+
+
 def identify_candidate_primary_keys(
     df: pd.DataFrame,
     max_key_size: int = 3,
     table_name: str | None = None,
 ) -> dict[str, Any]:
     """Identify minimal non-null unique column combinations in ``df``.
+
+    Measures and descriptive label columns (such as ``student_count`` or
+    ``subject_name``) are tracked separately under
+    ``accidental_unique_combinations`` rather than promoted as primary keys.
 
     Args:
         df: Input DataFrame.
@@ -216,21 +237,42 @@ def identify_candidate_primary_keys(
         Dictionary listing minimal single-column keys, minimal composite keys,
         all minimal candidate keys, and any ``*_id`` columns that are not
         globally unique within the table.
+        all minimal candidate keys, accidentally unique measure/label
+        combinations, and any ``*_id`` columns that are not globally unique
+        within the table.
     """
     row_count = int(len(df))
     cols = [str(c) for c in df.columns]
     non_null_cols = [c for c in cols if not df[c].isna().any()]
+    eligible_key_cols = [c for c in non_null_cols if not _is_non_key_attribute(c)]
 
     minimal_keys: list[tuple[str, ...]] = []
+    accidental_unique: list[tuple[str, ...]] = []
     if row_count > 0:
         upper_k = min(max_key_size, len(non_null_cols))
+        upper_k = min(max_key_size, len(eligible_key_cols))
         for k in range(1, upper_k + 1):
             for combo in combinations(non_null_cols, k):
+            for combo in combinations(eligible_key_cols, k):
                 combo_set = set(combo)
                 if any(set(existing).issubset(combo_set) for existing in minimal_keys):
                     continue
                 if not df.duplicated(subset=list(combo)).any():
                     minimal_keys.append(combo)
+
+        upper_all_k = min(max_key_size, len(non_null_cols))
+        for k in range(1, upper_all_k + 1):
+            for combo in combinations(non_null_cols, k):
+                if not any(_is_non_key_attribute(c) for c in combo):
+                    continue
+                combo_set = set(combo)
+                if any(
+                    set(existing).issubset(combo_set)
+                    for existing in minimal_keys + accidental_unique
+                ):
+                    continue
+                if not df.duplicated(subset=list(combo)).any():
+                    accidental_unique.append(combo)
 
     single_column_keys = [k[0] for k in minimal_keys if len(k) == 1]
     composite_keys = [list(k) for k in minimal_keys if len(k) > 1]
@@ -246,6 +288,7 @@ def identify_candidate_primary_keys(
         "single_column_keys": single_column_keys,
         "composite_keys": composite_keys,
         "candidate_keys": [list(k) for k in minimal_keys],
+        "accidental_unique_combinations": [list(k) for k in accidental_unique],
         "non_unique_id_columns": non_unique_id_columns,
     }
 
@@ -277,6 +320,7 @@ def _discover_candidate_relationships(
                 col in _NON_KEY_MEASURE_NAMES or col.endswith("_count")
                 for col in key_cols
             ):
+            if any(_is_non_key_attribute(col) for col in key_cols):
                 continue
             key_tuple = tuple(key_cols)
             for child_name, child_df in tables.items():
