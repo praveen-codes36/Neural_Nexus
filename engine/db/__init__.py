@@ -1,5 +1,13 @@
 """Relational database configuration, ORM models, initialization, and data access."""
 
+from engine.db.allocation_models import (
+    AllocationBase,
+    AllocationRun,
+    ExamRoomAllocationRow,
+    StaffDutyAllocationRow,
+    StudentSeatAllocationRow,
+    init_allocation_db,
+)
 from engine.db.database import (
     DEFAULT_SQLITE_PATH,
     create_db_engine,
@@ -18,7 +26,7 @@ from engine.db.importer import (
     import_processed_dataset,
 )
 from engine.db.init_db import SCHEMA_VERSION, init_db
-from engine.db.repositories import InstitutionalRepository
+from engine.db.repositories import AllocationRepository, InstitutionalRepository
 from engine.db.models import (
     Base,
     Cohort,
@@ -38,11 +46,15 @@ from engine.db.models import (
 )
 
 __all__ = [
+    "AllocationBase",
+    "AllocationRepository",
+    "AllocationRun",
     "Base",
     "Cohort",
     "DEFAULT_SQLITE_PATH",
     "Department",
     "ExamDay",
+    "ExamRoomAllocationRow",
     "ImportConflictError",
     "ImportResult",
     "InstitutionalRepository",
@@ -56,7 +68,9 @@ __all__ = [
     "SCHEMA_VERSION",
     "Seat",
     "Slot",
+    "StaffDutyAllocationRow",
     "Student",
+    "StudentSeatAllocationRow",
     "Subject",
     "create_db_engine",
     "create_get_db",
@@ -67,6 +81,7 @@ __all__ = [
     "get_session_factory",
     "import_dataset_from_dir",
     "import_processed_dataset",
+    "init_allocation_db",
     "init_db",
     "session_scope",
 ]

@@ -197,6 +197,8 @@ def _build_base_model(
     overlapping_slot_pairs: list[tuple[str, str]],
     pair_gaps: dict[tuple[str, str], int],
     min_gap_threshold: int,
+    slot_student_limits: dict[str, int] | None = None,
+    exam_student_counts: dict[str, int] | None = None,
 ) -> tuple[cp_model.CpModel, dict[tuple[str, str], cp_model.IntVar]]:
     """Construct base CP-SAT model enforcing hard constraints + optional gap >= threshold."""
     model = cp_model.CpModel()
@@ -229,6 +231,18 @@ def _build_base_model(
                 for s2 in elig2:
                     if s1 != s2 and pair_gaps[(s1, s2)] < min_gap_threshold:
                         model.Add(x[(e1, s1)] + x[(e2, s2)] <= 1)
+
+    if slot_student_limits and exam_student_counts:
+        exams_by_slot: dict[str, list[str]] = {}
+        for eid in exam_ids:
+            for sid in eligible_by_exam[eid]:
+                exams_by_slot.setdefault(sid, []).append(eid)
+        for sid, limit in slot_student_limits.items():
+            slot_eids = exams_by_slot.get(sid)
+            if slot_eids:
+                model.Add(
+                    sum(exam_student_counts[eid] * x[(eid, sid)] for eid in slot_eids) <= limit
+                )
 
     return model, x
 
@@ -325,6 +339,34 @@ def generate_exam_timetable(
 
     conflict_pairs = sorted(prepared_problem.conflicts.conflict_weights.keys())
 
+    exam_student_counts = {
+        eid: len(prepared_problem.conflicts.exam_to_students.get(eid, ()))
+        for eid in exam_ids
+    }
+    raw_slot_limits: dict[str, int] = {}
+    for sid in slot_order_ids:
+        reg_rooms = prepared_problem.eligibility.slot_available_regular_rooms.get(sid, ())
+        cap_sum = 0
+        for rid in reg_rooms:
+            room_spec = prepared_problem.seating.rooms_by_id.get(rid)
+            if room_spec is not None:
+                phys = len(prepared_problem.seating.room_seats.get(rid, ()))
+                cap_sum += min(room_spec.exam_capacity, phys) if phys > 0 else room_spec.exam_capacity
+        raw_slot_limits[sid] = cap_sum
+
+    total_enrolled = sum(exam_student_counts.values())
+    use_slot_limits = (
+        len(raw_slot_limits) > 0
+        and total_enrolled > 0
+        and sum(raw_slot_limits.values()) >= total_enrolled
+        and all(
+            any(exam_student_counts[eid] <= raw_slot_limits.get(sid, 0) for sid in eligible_by_exam[eid])
+            or exam_student_counts[eid] == 0
+            for eid in exam_ids
+        )
+    )
+    active_slot_limits = raw_slot_limits if use_slot_limits else None
+
     def _remaining_time() -> float:
         return config.max_time_seconds - (time.perf_counter() - start_clock)
 
@@ -341,6 +383,8 @@ def generate_exam_timetable(
             overlapping_slot_pairs=overlapping_slot_pairs,
             pair_gaps=pair_gaps,
             min_gap_threshold=0,
+            slot_student_limits=active_slot_limits,
+            exam_student_counts=exam_student_counts,
         )
         base_solver = _configure_solver(time_limit=max(0.01, _remaining_time()), config=config)
         base_status = _SOLVER_STATUS_MAP.get(base_solver.Solve(base_model), SolverStatus.UNKNOWN)
@@ -393,6 +437,8 @@ def generate_exam_timetable(
                 overlapping_slot_pairs=overlapping_slot_pairs,
                 pair_gaps=pair_gaps,
                 min_gap_threshold=cand_g,
+                slot_student_limits=active_slot_limits,
+                exam_student_counts=exam_student_counts,
             )
             probe_solver = _configure_solver(time_limit=probe_limit, config=config)
             probe_raw = probe_solver.Solve(probe_model)
@@ -404,6 +450,59 @@ def generate_exam_timetable(
                 hi = mid - 1
 
     # ------------------------------------------------------------------
+    # Stage 1b: Lightweight student-load balance polish at min_gap >= best_min_gap
+    # ------------------------------------------------------------------
+    bal_max_bound: int | None = None
+    if (
+        best_assignment is not None
+        and config.optimize_gaps
+        and config.balance_slots_weight > 0
+        and len(slot_order_ids) > 1
+        and _remaining_time() > 0.5
+    ):
+        bal_model, bal_x = _build_base_model(
+            exam_ids=exam_ids,
+            eligible_by_exam=eligible_by_exam,
+            conflict_pairs=conflict_pairs,
+            overlapping_slot_pairs=overlapping_slot_pairs,
+            pair_gaps=pair_gaps,
+            min_gap_threshold=best_min_gap,
+            slot_student_limits=active_slot_limits,
+            exam_student_counts=exam_student_counts,
+        )
+        for eid, chosen_sid in best_assignment.items():
+            for sid in eligible_by_exam[eid]:
+                bal_model.AddHint(bal_x[(eid, sid)], 1 if sid == chosen_sid else 0)
+        bal_total_sittings = sum(
+            max(1, len(prepared_problem.conflicts.exam_to_students.get(eid, ())))
+            for eid in exam_ids
+        )
+        bal_loads = []
+        for sid in slot_order_ids:
+            lv = bal_model.NewIntVar(0, bal_total_sittings, f"bal_load_{sid}")
+            bal_model.Add(
+                lv
+                == sum(
+                    max(1, len(prepared_problem.conflicts.exam_to_students.get(eid, ())))
+                    * bal_x[(eid, sid)]
+                    for eid in exam_ids
+                    if (eid, sid) in bal_x
+                )
+            )
+            bal_loads.append(lv)
+        bal_max_load = bal_model.NewIntVar(0, bal_total_sittings, "bal_max_load")
+        bal_model.AddMaxEquality(bal_max_load, bal_loads)
+        bal_model.Minimize(bal_max_load)
+        bal_solver = _configure_solver(
+            time_limit=min(3.0, max(0.5, _remaining_time() * 0.25)),
+            config=config,
+        )
+        bal_raw = bal_solver.Solve(bal_model)
+        if bal_raw in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            best_assignment = _extract_assignment(bal_solver, bal_x, exam_ids, eligible_by_exam)
+            bal_max_bound = int(bal_solver.Value(bal_max_load))
+
+    # ------------------------------------------------------------------
     # Stage 2: Build final model with min_gap >= best_min_gap and secondary quality objective
     # ------------------------------------------------------------------
     model, x = _build_base_model(
@@ -413,6 +512,8 @@ def generate_exam_timetable(
         overlapping_slot_pairs=overlapping_slot_pairs,
         pair_gaps=pair_gaps,
         min_gap_threshold=best_min_gap,
+        slot_student_limits=active_slot_limits,
+        exam_student_counts=exam_student_counts,
     )
 
     if best_assignment is not None:
@@ -439,6 +540,10 @@ def generate_exam_timetable(
                 en_var = model.NewIntVar(e_min, e_max, f"end_{eid}")
                 model.Add(st_var == sum(slot_start_min[sid] * x[(eid, sid)] for sid in elig))
                 model.Add(en_var == sum(slot_end_min[sid] * x[(eid, sid)] for sid in elig))
+                if best_assignment is not None:
+                    h_sid = best_assignment[eid]
+                    model.AddHint(st_var, slot_start_min[h_sid])
+                    model.AddHint(en_var, slot_end_min[h_sid])
                 exam_start[eid] = st_var
                 exam_end[eid] = en_var
 
@@ -481,16 +586,40 @@ def generate_exam_timetable(
 
         if config.balance_slots_weight > 0 and len(slot_order_ids) > 1:
             has_objective = True
+            total_sittings = sum(
+                max(1, len(prepared_problem.conflicts.exam_to_students.get(eid, ())))
+                for eid in exam_ids
+            )
             slot_loads = []
+            hint_slot_counts: dict[str, int] = {sid: 0 for sid in slot_order_ids}
+            if best_assignment is not None:
+                for eid, h_sid in best_assignment.items():
+                    hint_slot_counts[h_sid] += max(
+                        1, len(prepared_problem.conflicts.exam_to_students.get(eid, ()))
+                    )
             for sid in slot_order_ids:
-                load_var = model.NewIntVar(0, len(exam_ids), f"load_{sid}")
+                load_var = model.NewIntVar(0, total_sittings, f"load_{sid}")
                 model.Add(
-                    load_var == sum(x[(eid, sid)] for eid in exam_ids if (eid, sid) in x)
+                    load_var
+                    == sum(
+                        max(1, len(prepared_problem.conflicts.exam_to_students.get(eid, ())))
+                        * x[(eid, sid)]
+                        for eid in exam_ids
+                        if (eid, sid) in x
+                    )
                 )
+                if best_assignment is not None:
+                    model.AddHint(load_var, hint_slot_counts[sid])
                 slot_loads.append(load_var)
-            max_slot_load = model.NewIntVar(0, len(exam_ids), "max_slot_load")
+            max_slot_load = model.NewIntVar(0, total_sittings, "max_slot_load")
             model.AddMaxEquality(max_slot_load, slot_loads)
-            objective_terms.append(-config.balance_slots_weight * max_slot_load)
+            if best_assignment is not None:
+                model.AddHint(max_slot_load, max(hint_slot_counts.values()))
+            if bal_max_bound is not None:
+                model.Add(max_slot_load <= bal_max_bound + max(2, bal_max_bound // 10))
+            total_cw = max(1, sum(prepared_problem.conflicts.conflict_weights.values()))
+            effective_bal_w = config.balance_slots_weight * total_cw
+            objective_terms.append(-effective_bal_w * max_slot_load)
 
         if objective_terms:
             model.Maximize(sum(objective_terms))
