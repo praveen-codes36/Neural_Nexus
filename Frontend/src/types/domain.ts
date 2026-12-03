@@ -150,15 +150,17 @@ export interface Room {
   name: string;
   building: string;
   floor: number;
-  wing: 'West' | 'Center' | 'East';
+  isGroundFloor?: boolean;
+  wing?: 'West' | 'Center' | 'East';
   rows: number;
   columns: number;
   capacity: number;
   accessible: boolean;
   isSickRoom: boolean;
   available?: boolean;
-  hasPowerBackup: boolean;
-  hasCctv: boolean;
+  layoutConfigured?: boolean;
+  hasPowerBackup?: boolean;
+  hasCctv?: boolean;
 }
 
 export interface Examination {
@@ -451,4 +453,3 @@ export interface SystemHealthState {
   optimizerMessage: string;
   lastSyncedAt: string | null;
 }
-

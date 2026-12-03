@@ -115,6 +115,100 @@ export interface PaginatedResponse<T> {
   totalPages: number;
 }
 
+export interface DashboardStats {
+  generated_at: string;
+  semester_id: number | null;
+  department_scope: number[] | null;
+  counts: {
+    departments: number;
+    students: number;
+    courses: number;
+    registrations: number;
+    faculty: number;
+    teaching_assistants: number;
+    rooms: number;
+    examination_sessions: number;
+    schedule_versions: number;
+  };
+  schedule: {
+    version_id: number | null;
+    version_number: number | null;
+    status: string | null;
+    validation_status: string | null;
+    latest_run_id: number | null;
+    latest_run_status: string | null;
+  };
+  validation: {
+    status: 'VALID' | 'INVALID' | 'PENDING' | 'NOT_RUN';
+    checks_run: number;
+    violation_count: number;
+  };
+  resource_utilization: {
+    assigned_seats: number;
+    assigned_capacity: number;
+    utilization_percent: number | null;
+  };
+}
+
+interface RoomApiResponse {
+  id: number;
+  code: string;
+  building: string;
+  floor: number;
+  rows: number;
+  cols: number;
+  regular_capacity: number;
+  is_ground_floor: boolean;
+  is_accessible: boolean;
+  is_sick_room: boolean;
+  is_active: boolean;
+  version: number;
+}
+
+export interface ScheduleVersionPublishResponse {
+  id: number;
+  status: string;
+  is_locked: boolean;
+  published_at: string | null;
+}
+
+export interface RoomLayoutResponse {
+  roomId: string;
+  rows: number;
+  columns: number;
+  capacity: number;
+  configured: boolean;
+  seats: Seat[];
+}
+
+export interface ImportJobResponse {
+  id: number;
+  entity_type: string;
+  filename: string;
+  status: string;
+  total_rows: number;
+  imported_rows: number;
+  errors_json: Array<Record<string, unknown>>;
+  created_at: string;
+}
+
+function mapRoomResponse(room: RoomApiResponse): Room {
+  return {
+    id: String(room.id),
+    code: room.code,
+    name: room.code,
+    building: room.building,
+    floor: room.floor + 1,
+    isGroundFloor: room.is_ground_floor,
+    rows: room.rows,
+    columns: room.cols,
+    capacity: room.regular_capacity,
+    accessible: room.is_accessible,
+    isSickRoom: room.is_sick_room,
+    available: room.is_active,
+  };
+}
+
 export function buildQueryString(query?: PaginatedQuery): string {
   if (!query) return '';
   const params = new URLSearchParams();
@@ -273,7 +367,9 @@ export class ExamSyncApiClient {
 
     try {
       const requestHeaders = () => ({
-        'Content-Type': 'application/json',
+        ...(typeof FormData !== 'undefined' && init?.body instanceof FormData
+          ? {}
+          : { 'Content-Type': 'application/json' }),
         'X-Requested-With': 'ExamSync-UI',
         ...(this.accessToken ? { Authorization: `Bearer ${this.accessToken}` } : {}),
         ...(init?.headers ?? {}),
@@ -414,6 +510,10 @@ export class ExamSyncApiClient {
       };
     }
     return this.requestJson('/health', { signal });
+  }
+
+  async fetchDashboardStats(signal?: AbortSignal): Promise<DashboardStats> {
+    return this.requestJson<DashboardStats>('/dashboard/stats', { signal });
   }
 
   async fetchInstitution(signal?: AbortSignal): Promise<Institution> {
@@ -604,18 +704,61 @@ export class ExamSyncApiClient {
 
   // Rooms & Seat Layout
   async fetchRooms(query?: PaginatedQuery, signal?: AbortSignal): Promise<Room[]> {
-    return this.requestList<Room>(`/rooms${buildQueryString(query)}`, signal);
+    if (this.config.mode === 'development-seed') {
+      return [];
+    }
+    const rooms = await this.requestList<RoomApiResponse>(
+      `/rooms${buildQueryString(query)}`,
+      signal
+    );
+    return rooms.map(mapRoomResponse);
+  }
+  async createRoom(input: {
+    code: string;
+    building: string;
+    floor: number;
+    rows: number;
+    cols: number;
+    regular_capacity: number;
+    is_ground_floor: boolean;
+    is_accessible: boolean;
+    is_sick_room: boolean;
+  }): Promise<Room> {
+    const room = await this.requestJson<RoomApiResponse>('/rooms', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return mapRoomResponse(room);
+  }
+  async fetchRoomLayout(roomId: string, signal?: AbortSignal): Promise<RoomLayoutResponse> {
+    return this.requestJson<RoomLayoutResponse>(
+      `/rooms/${encodeURIComponent(roomId)}/layout`,
+      { signal }
+    );
+  }
+  async publishScheduleVersion(versionId: number): Promise<ScheduleVersionPublishResponse> {
+    return this.requestJson<ScheduleVersionPublishResponse>(
+      `/schedule-versions/${versionId}/publish`,
+      { method: 'POST' }
+    );
   }
   async updateRoomLayout(
     roomId: string,
     rows: number,
     columns: number,
     seats: Seat[]
-  ): Promise<{ roomId: string; capacity: number }> {
+  ): Promise<RoomLayoutResponse> {
     if (this.config.mode === 'development-seed') {
-      return { roomId, capacity: seats.filter((s) => s.usable).length };
+      return {
+        roomId,
+        rows,
+        columns,
+        capacity: seats.filter((s) => s.usable).length,
+        configured: true,
+        seats,
+      };
     }
-    return this.requestJson<{ roomId: string; capacity: number }>(
+    return this.requestJson<RoomLayoutResponse>(
       `/rooms/${encodeURIComponent(roomId)}/layout`,
       {
         method: 'PUT',
@@ -639,6 +782,24 @@ export class ExamSyncApiClient {
         body: JSON.stringify({ records }),
       }
     );
+  }
+
+  async uploadImportFile(entity: string, file: File): Promise<ImportJobResponse> {
+    if (this.config.mode === 'development-seed') {
+      throw new ApiAdapterError(
+        'File uploads use the backend import service and are unavailable in Development Seed mode.',
+        400,
+        `/imports/${entity}`,
+        this.config.mode,
+        { code: 'MODE_MISMATCH' }
+      );
+    }
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.requestJson<ImportJobResponse>(`/imports/${encodeURIComponent(entity)}`, {
+      method: 'POST',
+      body: formData,
+    });
   }
 
   async runScheduleGeneration(input: SchedulingInput): Promise<SchedulingOutput> {

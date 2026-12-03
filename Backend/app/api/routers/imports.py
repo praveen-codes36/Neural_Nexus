@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.dependencies.authz import require_permissions
+from app.api.dependencies.authz import GLOBAL_SCOPE_ROLES, require_permissions
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.exceptions import AppError
@@ -54,11 +54,17 @@ async def import_dataset(
 @router.get("/{job_id}", response_model=ImportJobResponse)
 def get_import_job(
     job_id: int,
-    _actor: User = Depends(require_permissions("imports:write")),
+    actor: User = Depends(require_permissions("imports:write")),
     db: Session = Depends(get_db),
 ) -> ImportJobResponse:
     job = db.get(ImportJob, job_id)
     if job is None:
+        raise AppError(
+            code="IMPORT_JOB_NOT_FOUND",
+            message="Import job not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    if actor.role.name not in GLOBAL_SCOPE_ROLES and job.uploaded_by_user_id != actor.id:
         raise AppError(
             code="IMPORT_JOB_NOT_FOUND",
             message="Import job not found.",

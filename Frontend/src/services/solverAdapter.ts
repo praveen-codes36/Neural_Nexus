@@ -294,7 +294,12 @@ export class BackendHttpSolverAdapter implements SolverAdapter {
 
   private async requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     try {
-      return await apiClient.requestJson<T>(path, { ...init, timeoutMs: this.timeoutMs });
+      const { signal, ...requestInit } = init ?? {};
+      return await apiClient.requestJson<T>(path, {
+        ...requestInit,
+        ...(signal ? { signal } : {}),
+        timeoutMs: this.timeoutMs,
+      });
     } catch (err) {
       throw new SolverAdapterError(
         err instanceof Error ? err.message : 'Schedule API request failed.',

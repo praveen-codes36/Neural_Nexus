@@ -235,11 +235,7 @@ def test_seating_solver_enforces_department_adjacency_and_infeasible_dense_grid(
     assert findings == []
 
     # Verify no 4-neighbor same-department adjacency in regular room
-    grid = {
-        (p.seat_row, p.seat_col): p.department_id
-        for p in seats
-        if not p.is_sick_room_seat
-    }
+    grid = {(p.seat_row, p.seat_col): p.department_id for p in seats if not p.is_sick_room_seat}
     for (r, c), dept in grid.items():
         assert grid.get((r + 1, c)) != dept
         assert grid.get((r, c + 1)) != dept
@@ -271,6 +267,35 @@ def test_seating_solver_enforces_department_adjacency_and_infeasible_dense_grid(
     assert bad_seats is None
     assert bad_status == "INFEASIBLE"
     assert bad_findings[0].code == "SEATING_ADJACENCY_INFEASIBLE"
+
+
+def test_seating_solver_respects_usable_and_accessible_layout_cells() -> None:
+    ds = _sample_dataset(min_departments_per_room=1)
+    regular_room = replace(
+        ds.rooms[1],
+        regular_capacity=5,
+        usable_seat_coordinates=((0, 1), (0, 2), (1, 0), (1, 1), (1, 2)),
+        accessible_seat_coordinates=((1, 2),),
+    )
+    ds = replace(ds, rooms={1: regular_room, 2: ds.rooms[2]})
+    allocations, _, findings = solve_rooms(ds, {1: 1, 2: 1}, seed=42)
+    assert allocations is not None
+    assert findings == []
+
+    placements, _, findings = solve_seating(ds, allocations, seed=42)
+
+    assert placements is not None
+    assert findings == []
+    assert (1, 2) in {
+        (placement.seat_row, placement.seat_col)
+        for placement in placements
+        if placement.student_id == 1
+    }
+    assert all(
+        (placement.seat_row, placement.seat_col) != (0, 0)
+        for placement in placements
+        if placement.room_id == 1
+    )
 
 
 def test_faculty_and_ta_solvers_respect_availability_and_simultaneous_duty() -> None:

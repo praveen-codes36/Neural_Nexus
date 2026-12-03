@@ -35,6 +35,8 @@ export interface SchedulingInput {
 }
 
 export interface SchedulingOutput {
+  scheduleVersionId?: number;
+  scheduleVersionStatus?: string;
   timetable: Timetable;
   roomAllocations: RoomAllocation[];
   seatAllocations: SeatAllocation[];

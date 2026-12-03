@@ -27,9 +27,7 @@ def _setup_import_actors(client: TestClient) -> dict[str, str]:
     cse = client.post(
         "/api/v1/departments", headers=admin_hdr, json={"code": "CSE", "name": "CS"}
     ).json()
-    client.post(
-        "/api/v1/departments", headers=admin_hdr, json={"code": "ECE", "name": "EC"}
-    ).json()
+    client.post("/api/v1/departments", headers=admin_hdr, json={"code": "ECE", "name": "EC"}).json()
     client.post(
         "/api/v1/semesters",
         headers=admin_hdr,
@@ -182,7 +180,7 @@ def test_valid_xlsx_import_formula_safe_exports_and_audit(
     # Add a student with a leading '-' in name directly in DB to verify export neutralization
     stu = test_db_session.scalars(select(Student)).first()
     assert stu is not None
-    stu.full_name = "=HYPERLINK(\"http://evil\",\"click\")"
+    stu.full_name = '=HYPERLINK("http://evil","click")'
     test_db_session.commit()
 
     # Unauthorized export
@@ -202,3 +200,49 @@ def test_valid_xlsx_import_formula_safe_exports_and_audit(
     audit = client.get("/api/v1/audit/logs?action=DATA_EXPORTED", headers=admin_hdr)
     assert audit.status_code == 200
     assert audit.json()["total"] >= 2
+
+
+def test_import_job_is_visible_only_to_uploader_or_global_admin(client: TestClient) -> None:
+    tokens = _setup_import_actors(client)
+    admin_headers = {"Authorization": "Bearer " + tokens["SUPER_ADMIN"]}
+    coordinator_headers = {"Authorization": "Bearer " + tokens["DEPT_COORDINATOR"]}
+
+    upload = client.post(
+        "/api/v1/imports/students",
+        headers=coordinator_headers,
+        files={
+            "file": (
+                "students.csv",
+                b"roll_number,full_name,department_code,semester_code\n"
+                b"CSE100,Student,CSE,FALL2026\n",
+                "text/csv",
+            )
+        },
+    )
+    assert upload.status_code == 201
+    job_id = upload.json()["id"]
+
+    assert client.get(f"/api/v1/imports/{job_id}", headers=coordinator_headers).status_code == 200
+    other_user = client.post(
+        "/api/v1/users",
+        headers=admin_headers,
+        json={
+            "email": "other-dept-coordinator@uni.edu",
+            "full_name": "Other Department Coordinator",
+            "password": "OtherCoordinator!123",
+            "role_name": "DEPT_COORDINATOR",
+            "department_ids": [],
+        },
+    )
+    assert other_user.status_code == 201
+    other_token = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "other-dept-coordinator@uni.edu",
+            "password": "OtherCoordinator!123",
+        },
+    ).json()["access_token"]
+    other_headers = {"Authorization": "Bearer " + other_token}
+
+    assert client.get(f"/api/v1/imports/{job_id}", headers=other_headers).status_code == 404
+    assert client.get(f"/api/v1/imports/{job_id}", headers=admin_headers).status_code == 200

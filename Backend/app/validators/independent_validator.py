@@ -383,6 +383,60 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
                     ),
                 )
             )
+        layout_snapshot = (version.room_layout_snapshot_json or {}).get(str(sa.room_id))
+        layout_configured = (
+            layout_snapshot is not None and layout_snapshot.get("configured") is True
+        ) or (layout_snapshot is None and room.seat_layout_json is not None)
+        if layout_configured:
+            try:
+                if layout_snapshot is not None:
+                    usable_seats = {tuple(item) for item in layout_snapshot["usable_seats"]}
+                    accessible_seats = {tuple(item) for item in layout_snapshot["accessible_seats"]}
+                else:
+                    usable_seats = {
+                        (int(item["row"]) - 1, int(item["column"]) - 1)
+                        for item in room.seat_layout_json
+                        if item.get("usable") is True
+                    }
+                    accessible_seats = {
+                        (int(item["row"]) - 1, int(item["column"]) - 1)
+                        for item in room.seat_layout_json
+                        if item.get("usable") is True and item.get("accessible") is True
+                    }
+            except (AttributeError, KeyError, TypeError, ValueError):
+                violations.append(
+                    ValidationViolation(
+                        rule="INVALID_ROOM_SEAT_LAYOUT",
+                        message=f"Room {room.code} has an invalid persisted seat layout.",
+                    )
+                )
+            else:
+                coordinate = (sa.seat_row, sa.seat_col)
+                if coordinate not in usable_seats:
+                    violations.append(
+                        ValidationViolation(
+                            rule="UNUSABLE_SEAT_ASSIGNED",
+                            message=(
+                                f"Seat assignment uses unavailable seat "
+                                f"({sa.seat_row},{sa.seat_col}) in room {room.code}."
+                            ),
+                        )
+                    )
+                if (
+                    st is not None
+                    and st.requires_ground_floor
+                    and coordinate not in accessible_seats
+                ):
+                    violations.append(
+                        ValidationViolation(
+                            rule="INACCESSIBLE_SEAT_ASSIGNED",
+                            message=(
+                                f"Student {st.roll_number} requires an accessible seat, "
+                                f"but was assigned ({sa.seat_row},{sa.seat_col}) "
+                                f"in room {room.code}."
+                            ),
+                        )
+                    )
         if st is not None:
             if sa.department_id != st.department_id:
                 violations.append(

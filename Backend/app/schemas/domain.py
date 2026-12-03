@@ -1,7 +1,7 @@
 from datetime import date, datetime, time
 from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class DepartmentCreate(BaseModel):
@@ -185,6 +185,46 @@ class RoomResponse(BaseModel):
     version: int
 
 
+class RoomLayoutSeat(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    id: str = Field(min_length=1, max_length=100)
+    room_id: str = Field(alias="roomId", min_length=1, max_length=100)
+    row: int = Field(ge=1, le=100)
+    column: int = Field(ge=1, le=100)
+    label: str = Field(min_length=1, max_length=10)
+    accessible: bool
+    usable: bool
+
+
+class RoomLayoutUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rows: int = Field(ge=1, le=100)
+    columns: int = Field(ge=1, le=100)
+    seats: list[RoomLayoutSeat] = Field(min_length=1, max_length=10000)
+
+    @model_validator(mode="after")
+    def validate_layout(self) -> "RoomLayoutUpdate":
+        if len(self.seats) != self.rows * self.columns:
+            raise ValueError("seats must contain exactly one entry for every grid coordinate.")
+        if len({seat.id for seat in self.seats}) != len(self.seats):
+            raise ValueError("seat ids must be unique.")
+        if len({seat.label.strip().casefold() for seat in self.seats}) != len(self.seats):
+            raise ValueError("seat labels must be unique.")
+        coordinates = {(seat.row, seat.column) for seat in self.seats}
+        expected = {
+            (row, column)
+            for row in range(1, self.rows + 1)
+            for column in range(1, self.columns + 1)
+        }
+        if coordinates != expected:
+            raise ValueError("seats must cover the layout grid without duplicate coordinates.")
+        if not any(seat.usable for seat in self.seats):
+            raise ValueError("a room layout must contain at least one usable seat.")
+        return self
+
+
 class ExamDayCreate(BaseModel):
     semester_id: int = Field(ge=1)
     exam_date: date
@@ -319,6 +359,8 @@ class AvailabilityResponse(BaseModel):
 
 
 class PolicyConfigUpsert(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     max_exams_per_student_per_day: int = Field(default=1, ge=1, le=5)
     min_prep_gap_slots: int = Field(default=1, ge=0, le=20)
     enforce_prep_gap_hard: bool = False
@@ -349,6 +391,14 @@ class PolicyConfigUpsert(BaseModel):
     def validate_faculty_quotas(self) -> "PolicyConfigUpsert":
         if self.faculty_min_duties > self.faculty_max_duties:
             raise ValueError("faculty_min_duties cannot exceed faculty_max_duties.")
+        if (self.seating_window_start is None) != (self.seating_window_end is None):
+            raise ValueError("seating_window_start and seating_window_end must be set together.")
+        if (
+            self.seating_window_start is not None
+            and self.seating_window_end is not None
+            and self.seating_window_end <= self.seating_window_start
+        ):
+            raise ValueError("seating_window_end must be after seating_window_start.")
         return self
 
 

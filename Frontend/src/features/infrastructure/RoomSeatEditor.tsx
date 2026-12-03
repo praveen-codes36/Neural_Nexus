@@ -102,8 +102,8 @@ export function RoomSeatEditor({
 
   return (
     <Panel
-      title={`Interactive Room & Seat Grid Editor · ${room.code} (${room.name})`}
-      subtitle={`${room.building} · Floor ${room.floor} · ${room.wing} Wing`}
+      title={`Interactive Room & Seat Grid Editor · ${room.code}${room.name ? ` (${room.name})` : ''}`}
+      subtitle={`${room.building} · Floor ${room.floor}`}
       actions={
         <button
           type="button"
@@ -194,6 +194,11 @@ export function RoomSeatEditor({
         </div>
 
         {/* Grid + Inspector Split */}
+        {room.layoutConfigured === false && (
+          <p className="text-xs text-[#64748B]">
+            This room has no saved seat layout yet. Apply the dimensions to configure its seat coordinates.
+          </p>
+        )}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
           {/* Interactive Seat Matrix */}
           <div className="lg:col-span-2 border border-[#E2E8F0] rounded-md p-4 bg-[#F8FAFC] overflow-x-auto">

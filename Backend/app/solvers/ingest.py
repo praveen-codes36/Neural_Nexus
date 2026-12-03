@@ -97,8 +97,9 @@ def ingest_semester_dataset(
     }
     slot_rows = list(
         db.scalars(
-            select(ExamSlot)
-            .where(ExamSlot.exam_day_id.in_(day_rows.keys()), ExamSlot.is_active.is_(True))
+            select(ExamSlot).where(
+                ExamSlot.exam_day_id.in_(day_rows.keys()), ExamSlot.is_active.is_(True)
+            )
         ).all()
     )
     slot_rows.sort(key=lambda s: (day_rows[s.exam_day_id].day_index, s.slot_order, s.id))
@@ -139,6 +140,52 @@ def ingest_semester_dataset(
                     details={"room_id": r.id, "room_code": r.code},
                 )
             )
+        usable_seats: tuple[tuple[int, int], ...] | None = None
+        accessible_seats: tuple[tuple[int, int], ...] | None = None
+        if r.seat_layout_json is not None:
+            configured_usable: list[tuple[int, int]] = []
+            configured_accessible: list[tuple[int, int]] = []
+            configured_coordinates: set[tuple[int, int]] = set()
+            layout_valid = (
+                isinstance(r.seat_layout_json, list) and len(r.seat_layout_json) == r.rows * r.cols
+            )
+            for item in r.seat_layout_json if isinstance(r.seat_layout_json, list) else []:
+                if not isinstance(item, dict):
+                    layout_valid = False
+                    continue
+                row = item.get("row")
+                column = item.get("column")
+                if (
+                    not isinstance(row, int)
+                    or isinstance(row, bool)
+                    or not isinstance(column, int)
+                    or isinstance(column, bool)
+                    or not 1 <= row <= r.rows
+                    or not 1 <= column <= r.cols
+                ):
+                    layout_valid = False
+                    continue
+                coordinate = (row - 1, column - 1)
+                if coordinate in configured_coordinates:
+                    layout_valid = False
+                configured_coordinates.add(coordinate)
+                if item.get("usable") is True:
+                    configured_usable.append(coordinate)
+                    if item.get("accessible") is True:
+                        configured_accessible.append(coordinate)
+            if len(configured_usable) != r.regular_capacity:
+                layout_valid = False
+            if not layout_valid:
+                findings.append(
+                    InfeasibilityFinding(
+                        stage="INGEST",
+                        code="INVALID_ROOM_SEAT_LAYOUT",
+                        message=f"Room {r.code} has an invalid or inconsistent seat layout.",
+                        details={"room_id": r.id, "room_code": r.code},
+                    )
+                )
+            usable_seats = tuple(configured_usable)
+            accessible_seats = tuple(configured_accessible)
         rooms[r.id] = RoomInput(
             id=r.id,
             code=r.code,
@@ -150,6 +197,8 @@ def ingest_semester_dataset(
             is_ground_floor=r.is_ground_floor,
             is_accessible=r.is_accessible,
             is_sick_room=r.is_sick_room,
+            usable_seat_coordinates=usable_seats,
+            accessible_seat_coordinates=accessible_seats,
         )
 
     student_rows = list(
@@ -253,7 +302,19 @@ def ingest_semester_dataset(
         "courses": sorted(courses.keys()),
         "students": sorted(students.keys()),
         "registrations": {str(k): sorted(v) for k, v in sorted(registrations.items())},
-        "rooms": sorted(rooms.keys()),
+        "rooms": {
+            str(room_id): {
+                "rows": room.rows,
+                "cols": room.cols,
+                "regular_capacity": room.regular_capacity,
+                "is_ground_floor": room.is_ground_floor,
+                "is_accessible": room.is_accessible,
+                "is_sick_room": room.is_sick_room,
+                "usable_seat_coordinates": room.usable_seat_coordinates,
+                "accessible_seat_coordinates": room.accessible_seat_coordinates,
+            }
+            for room_id, room in sorted(rooms.items())
+        },
         "slots": sorted(slots.keys()),
         "faculty": sorted(faculty.keys()),
         "tas": sorted(tas.keys()),

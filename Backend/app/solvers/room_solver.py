@@ -59,8 +59,13 @@ def solve_rooms(
                 for cid in active_reg_cids:
                     cap = min(r.regular_capacity, reg_counts[cid])
                     alloc[cid, r.id] = model.NewIntVar(0, cap, f"a_{cid}_{r.id}")
+                    accessible_capacity = (
+                        len(r.accessible_seat_coordinates)
+                        if r.accessible_seat_coordinates is not None
+                        else r.regular_capacity
+                    )
                     pwd_cap = (
-                        min(r.regular_capacity, pwd_gf_counts[cid])
+                        min(accessible_capacity, pwd_gf_counts[cid])
                         if (
                             r.is_accessible
                             and (not policy.pwd_require_ground_floor or r.is_ground_floor)
@@ -101,9 +106,9 @@ def solve_rooms(
                             dp.Not()
                         )
                         dept_present.append(dp)
-                    model.Add(
-                        sum(dept_present) >= policy.min_departments_per_room
-                    ).OnlyEnforceIf(room_used[r.id])
+                    model.Add(sum(dept_present) >= policy.min_departments_per_room).OnlyEnforceIf(
+                        room_used[r.id]
+                    )
 
             # Minimize number of used rooms
             model.Minimize(sum(room_used[r.id] for r in reg_rooms))

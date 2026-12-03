@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarDays,
   CalendarRange,
+  CheckCircle2,
   Download,
   FileSpreadsheet,
   FileText,
@@ -17,25 +18,25 @@ import {
 import { DataTable, type ColumnDef } from '../../components/data-display/DataTable';
 import { EmptyState } from '../../components/feedback/States';
 import { Button } from '../../components/ui/Button';
-import { useAuthStore } from '../../../store/useAuthStore';
-import { useExaminationStore } from '../../../store/useExaminationStore';
-import { useInstitutionalStore } from '../../../store/useInstitutionalStore';
-import { useResourceStore } from '../../../store/useResourceStore';
-import { useSchedulingStore } from '../../../store/useSchedulingStore';
-import { useUiStore } from '../../../store/useUiStore';
-import { serializeToCsv } from '../../../utils/csvJsonIO';
-import { downloadTextFile } from '../../../utils/downloadFile';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useExaminationStore } from '../../store/useExaminationStore';
+import { useInstitutionalStore } from '../../store/useInstitutionalStore';
+import { useResourceStore } from '../../store/useResourceStore';
+import { useSchedulingStore } from '../../store/useSchedulingStore';
+import { useUiStore } from '../../store/useUiStore';
+import { serializeToCsv } from '../../utils/csvJsonIO';
+import { downloadTextFile } from '../../utils/downloadFile';
 import {
   buildTimetableExcelXml,
   buildTimetablePdfBytes,
   triggerBinaryDownload,
-} from '../../../utils/timetableExport';
+} from '../../utils/timetableExport';
 import {
   buildEnrichedTimetableEvents,
   detectTimetableConflicts,
   groupEventsIntoWeeks,
   type EnrichedTimetableEvent,
-} from '../../../utils/timetableLogic';
+} from '../../utils/timetableLogic';
 import { ConflictVisualizationPanel } from './ConflictVisualizationPanel';
 import { ExamDetailModal } from './ExamDetailModal';
 import { TimetableCard } from './TimetableCard';
@@ -79,6 +80,9 @@ export function TimetablePage() {
   const seatAllocations = useSchedulingStore((s) => s.seatAllocations);
   const facultyAssignments = useSchedulingStore((s) => s.facultyAssignments);
   const taAssignments = useSchedulingStore((s) => s.taAssignments);
+  const scheduleVersionId = useSchedulingStore((s) => s.scheduleVersionId);
+  const scheduleVersionStatus = useSchedulingStore((s) => s.scheduleVersionStatus);
+  const publishScheduleVersion = useSchedulingStore((s) => s.publishScheduleVersion);
 
   const [viewMode, setViewMode] = useState<TimetableViewMode>('week');
   const [searchQuery, setSearchQuery] = useState('');
@@ -89,6 +93,27 @@ export function TimetablePage() {
   const [activeWeekNumber, setActiveWeekNumber] = useState<number>(1);
   const [activeDayDate, setActiveDayDate] = useState<string>('');
   const [selectedEvent, setSelectedEvent] = useState<EnrichedTimetableEvent | null>(null);
+  const [publishingSchedule, setPublishingSchedule] = useState(false);
+
+  const handlePublishSchedule = async () => {
+    setPublishingSchedule(true);
+    try {
+      const published = await publishScheduleVersion();
+      pushToast({
+        title: `Schedule version ${published.id} published`,
+        description: 'The backend independently validated and locked this schedule version.',
+        variant: 'success',
+      });
+    } catch (error) {
+      pushToast({
+        title: 'Schedule publication failed',
+        description: error instanceof Error ? error.message : 'The backend did not publish this version.',
+        variant: 'error',
+      });
+    } finally {
+      setPublishingSchedule(false);
+    }
+  };
 
   const conflictSummary = useMemo(
     () =>
@@ -447,6 +472,19 @@ export function TimetablePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {dataMode === 'live-api' && scheduleVersionId !== null && (
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              loading={publishingSchedule}
+              disabled={scheduleVersionStatus === 'PUBLISHED'}
+              onClick={handlePublishSchedule}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{scheduleVersionStatus === 'PUBLISHED' ? 'Published' : 'Publish Schedule'}</span>
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -6,6 +6,7 @@ import { Accessibility, Building2, Grid, HeartPulse, Plus } from 'lucide-react';
 import { ExportMenu } from '../../components/data-display/ExportMenu';
 import { FilterPanel } from '../../components/data-display/FilterPanel';
 import { EntityForm } from '../../components/forms/EntityForm';
+import { ErrorState } from '../../components/feedback/States';
 import { Button } from '../../components/ui/Button';
 import { Input, Select } from '../../components/ui/Input';
 import { apiClient } from '../../services/apiClient';
@@ -20,10 +21,10 @@ import { RoomSeatEditor } from './RoomSeatEditor';
 
 const roomSchema = z.object({
   code: z.string().min(3).toUpperCase(),
-  name: z.string().min(3),
+  name: z.string().optional(),
   building: z.string().min(3),
   floor: z.coerce.number().min(1).max(6),
-  wing: z.enum(['West', 'Center', 'East']),
+  wing: z.enum(['West', 'Center', 'East']).optional(),
   rows: z.coerce.number().min(2).max(20),
   columns: z.coerce.number().min(2).max(20),
   accessible: z.boolean(),
@@ -44,6 +45,7 @@ export function InfrastructurePage() {
     replaceRoomSeats,
   } = useResourceStore();
   const user = useAuthStore((s) => s.user);
+  const dataMode = useAuthStore((s) => s.dataMode);
   const { recordActivity, ensureBaselineCaptured } = useActivityStore();
   const pushToast = useUiStore((s) => s.pushToast);
 
@@ -51,36 +53,102 @@ export function InfrastructurePage() {
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
   const [buildingFilter, setBuildingFilter] = useState('all');
   const [accessFilter, setAccessFilter] = useState('all');
+  const [roomsLoadError, setRoomsLoadError] = useState<string | null>(null);
+  const [layoutLoadError, setLayoutLoadError] = useState<string | null>(null);
+  const [layoutSaveError, setLayoutSaveError] = useState<string | null>(null);
+  const [isLoadingRooms, setIsLoadingRooms] = useState(false);
+  const [isLoadingLayout, setIsLoadingLayout] = useState(false);
+  const [roomsRefreshKey, setRoomsRefreshKey] = useState(0);
+  const [layoutRefreshKey, setLayoutRefreshKey] = useState(0);
+  const [liveRooms, setLiveRooms] = useState<Room[]>([]);
+  const [liveSeats, setLiveSeats] = useState<Seat[]>([]);
 
-  const regularCount = rooms.filter((r) => !r.isSickRoom && (r.available ?? true)).length;
-  const sickCount = rooms.filter((r) => r.isSickRoom).length;
-  const totalRegularCap = rooms
+  const currentRooms = dataMode === 'live-api' ? liveRooms : rooms;
+  const currentSeats = dataMode === 'live-api' ? liveSeats : seats;
+
+  useEffect(() => {
+    if (dataMode !== 'live-api') return;
+    const controller = new AbortController();
+    setIsLoadingRooms(true);
+    setRoomsLoadError(null);
+    setEditingRoomId(null);
+    void apiClient.fetchRooms(undefined, controller.signal)
+      .then(setLiveRooms)
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setLiveRooms([]);
+          setRoomsLoadError(error instanceof Error ? error.message : 'Unable to load rooms.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoadingRooms(false);
+      });
+    return () => controller.abort();
+  }, [dataMode, roomsRefreshKey]);
+
+  const regularCount = currentRooms.filter((r) => !r.isSickRoom && (r.available ?? true)).length;
+  const sickCount = currentRooms.filter((r) => r.isSickRoom).length;
+  const totalRegularCap = currentRooms
     .filter((r) => !r.isSickRoom && (r.available ?? true))
     .reduce((sum, r) => sum + r.capacity, 0);
 
   const buildings = useMemo(
-    () => Array.from(new Set(rooms.map((r) => r.building))),
-    [rooms]
+    () => Array.from(new Set(currentRooms.map((r) => r.building))),
+    [currentRooms]
   );
 
   const filteredRooms = useMemo(() => {
-    return rooms.filter((r) => {
+    return currentRooms.filter((r) => {
       if (buildingFilter !== 'all' && r.building !== buildingFilter) return false;
       if (accessFilter === 'accessible' && !r.accessible) return false;
       if (accessFilter === 'sick' && !r.isSickRoom) return false;
       if (accessFilter === 'available' && !(r.available ?? true)) return false;
       return true;
     });
-  }, [rooms, buildingFilter, accessFilter]);
+  }, [currentRooms, buildingFilter, accessFilter]);
 
   const activeEditorRoom = useMemo(
-    () => rooms.find((r) => r.id === editingRoomId) ?? null,
-    [rooms, editingRoomId]
+    () => currentRooms.find((r) => r.id === editingRoomId) ?? null,
+    [currentRooms, editingRoomId]
   );
 
+  useEffect(() => {
+    if (dataMode !== 'live-api' || !activeEditorRoom) return;
+    const controller = new AbortController();
+    setIsLoadingLayout(true);
+    setLayoutLoadError(null);
+    void apiClient.fetchRoomLayout(activeEditorRoom.id, controller.signal)
+      .then((layout) => {
+        setLiveSeats((existing) => [
+          ...existing.filter((seat) => seat.roomId !== activeEditorRoom.id),
+          ...layout.seats,
+        ]);
+        setLiveRooms((existing) => existing.map((room) =>
+          room.id === activeEditorRoom.id
+            ? {
+                ...room,
+                rows: layout.rows,
+                columns: layout.columns,
+                capacity: layout.capacity,
+                layoutConfigured: layout.configured,
+              }
+            : room
+        ));
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setLayoutLoadError(error instanceof Error ? error.message : 'Unable to load the room layout.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoadingLayout(false);
+      });
+    return () => controller.abort();
+  }, [activeEditorRoom?.id, dataMode, layoutRefreshKey]);
+
   const activeEditorSeats = useMemo(
-    () => (activeEditorRoom ? seats.filter((s) => s.roomId === activeEditorRoom.id) : []),
-    [seats, activeEditorRoom]
+    () => (activeEditorRoom ? currentSeats.filter((s) => s.roomId === activeEditorRoom.id) : []),
+    [currentSeats, activeEditorRoom]
   );
 
   const form = useForm<RoomForm>({
@@ -98,23 +166,23 @@ export function InfrastructurePage() {
     },
   });
 
-  const handleCreate = (data: RoomForm) => {
-    if (rooms.some((r) => r.code.toLowerCase() === data.code.toLowerCase())) {
+  const handleCreate = async (data: RoomForm) => {
+    if (currentRooms.some((r) => r.code.toLowerCase() === data.code.toLowerCase())) {
       form.setError('code', { message: 'Room code already exists' });
       return;
     }
     ensureBaselineCaptured({
       studentCount: students.length,
       courseCount: courses.length,
-      roomCount: rooms.length,
+      roomCount: currentRooms.length,
       availableFacultyCount: faculty.filter((f) => f.available).length,
     });
-    const newRoom: Room = {
+    const seedRoom: Room = {
       id: `room-${Date.now()}`,
       code: data.code.toUpperCase(),
-      name: data.name,
+      name: data.name ?? data.code,
       building: data.building,
-      floor: data.floor,
+      floor: data.floor - 1,
       wing: data.wing,
       rows: data.rows,
       columns: data.columns,
@@ -125,18 +193,42 @@ export function InfrastructurePage() {
       hasPowerBackup: true,
       hasCctv: !data.isSickRoom,
     };
-    addRoom(newRoom);
-    recordActivity({
-      category: 'room-update',
-      title: `Added examination room ${newRoom.code}`,
-      detail: `${newRoom.name} · ${newRoom.building} · Floor ${newRoom.floor} · ${newRoom.capacity} seats`,
-      actor: user?.name,
-      targetRoute: '/infrastructure',
-    });
-    form.reset();
-    setShowAdd(false);
-    setEditingRoomId(newRoom.id);
-    pushToast({ title: `Added room ${newRoom.code}`, variant: 'success' });
+    try {
+      let newRoom = seedRoom;
+      if (dataMode === 'live-api') {
+        newRoom = await apiClient.createRoom({
+          code: data.code.toUpperCase(),
+          building: data.building,
+          floor: data.floor,
+          rows: data.rows,
+          cols: data.columns,
+          regular_capacity: data.rows * data.columns,
+          is_ground_floor: data.floor === 1,
+          is_accessible: data.accessible,
+          is_sick_room: data.isSickRoom,
+        });
+        setLiveRooms((existing) => [...existing, newRoom]);
+      } else {
+        addRoom(newRoom);
+      }
+      recordActivity({
+        category: 'room-update',
+        title: `Added examination room ${newRoom.code}`,
+        detail: `${newRoom.name ?? newRoom.code} · ${newRoom.building} · Floor ${newRoom.floor} · ${newRoom.capacity} seats`,
+        actor: user?.name,
+        targetRoute: '/infrastructure',
+      });
+      form.reset();
+      setShowAdd(false);
+      setEditingRoomId(newRoom.id);
+      pushToast({ title: `Added room ${newRoom.code}`, variant: 'success' });
+    } catch (error) {
+      pushToast({
+        title: 'Unable to create room',
+        description: error instanceof Error ? error.message : 'The room was not saved.',
+        variant: 'error',
+      });
+    }
   };
 
   const handleSaveSeatLayout = async (
@@ -145,17 +237,45 @@ export function InfrastructurePage() {
     nextCols: number,
     nextSeats: Seat[]
   ) => {
-    await apiClient.updateRoomLayout(roomId, nextRows, nextCols, nextSeats);
-    updateRoom(roomId, { rows: nextRows, columns: nextCols });
-    replaceRoomSeats(roomId, nextSeats);
-    const usable = nextSeats.filter((s) => s.usable).length;
-    recordActivity({
-      category: 'room-update',
-      title: `Updated seat layout for ${activeEditorRoom?.code ?? roomId}`,
-      detail: `${nextRows}×${nextCols} grid · ${usable} usable seats`,
-      actor: user?.name,
-      targetRoute: '/infrastructure',
-    });
+    try {
+      const layout = await apiClient.updateRoomLayout(roomId, nextRows, nextCols, nextSeats);
+      if (dataMode === 'live-api') {
+        setLiveRooms((existing) => existing.map((room) =>
+          room.id === roomId
+            ? {
+                ...room,
+                rows: layout.rows,
+                columns: layout.columns,
+                capacity: layout.capacity,
+                layoutConfigured: layout.configured,
+              }
+            : room
+        ));
+        setLiveSeats((existing) => [
+          ...existing.filter((seat) => seat.roomId !== roomId),
+          ...layout.seats,
+        ]);
+      } else {
+        updateRoom(roomId, {
+          rows: layout.rows,
+          columns: layout.columns,
+          capacity: layout.capacity,
+          layoutConfigured: layout.configured,
+        });
+        replaceRoomSeats(roomId, layout.seats);
+      }
+      setLayoutSaveError(null);
+      const usable = layout.capacity;
+      recordActivity({
+        category: 'room-update',
+        title: `Updated seat layout for ${activeEditorRoom?.code ?? roomId}`,
+        detail: `${nextRows}×${nextCols} grid · ${usable} usable seats`,
+        actor: user?.name,
+        targetRoute: '/infrastructure',
+      });
+    } catch (error) {
+      setLayoutSaveError(error instanceof Error ? error.message : 'Unable to save the room layout.');
+    }
   };
 
   return (
@@ -163,7 +283,7 @@ export function InfrastructurePage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-display font-bold text-[#0B2545]">
-            Examination Infrastructure ({rooms.length} Rooms)
+            Examination Infrastructure ({currentRooms.length} Rooms)
           </h1>
           <p className="text-xs text-[#64748B] mt-1 tabular-nums">
             {regularCount} Active Regular Halls ({totalRegularCap} usable seats) · {sickCount} Designated Sick Room
@@ -228,13 +348,32 @@ export function InfrastructurePage() {
         </div>
       </div>
 
+      {roomsLoadError && (
+        <ErrorState
+          title="Unable to load rooms"
+          message={roomsLoadError}
+          onRetry={() => setRoomsRefreshKey((key) => key + 1)}
+        />
+      )}
+      {layoutLoadError && (
+        <ErrorState
+          title="Unable to load room layout"
+          message={layoutLoadError}
+          onRetry={() => setLayoutRefreshKey((key) => key + 1)}
+        />
+      )}
+      {layoutSaveError && <ErrorState title="Unable to save room layout" message={layoutSaveError} />}
+      {isLoadingRooms && <p className="text-xs text-[#64748B]" role="status">Loading rooms from the backend…</p>}
+
       {showAdd && (
         <EntityForm
           title="Add Examination Hall"
-          subtitle="Automatically generates row × column seat geometry"
+          subtitle={dataMode === 'live-api'
+            ? 'Create a room record, then configure its persisted seat layout.'
+            : 'Automatically generates row × column seat geometry'}
           onSubmit={form.handleSubmit(handleCreate)}
           onCancel={() => setShowAdd(false)}
-          submitLabel="Create Room & Seats"
+          submitLabel={dataMode === 'live-api' ? 'Create Room' : 'Create Room & Seats'}
         >
           <Input
             label="Room Code"
@@ -242,23 +381,27 @@ export function InfrastructurePage() {
             {...form.register('code')}
             error={form.formState.errors.code?.message}
           />
-          <Input
-            label="Hall Name"
-            placeholder="Fourth Floor Seminar Hall"
-            {...form.register('name')}
-            error={form.formState.errors.name?.message}
-          />
+          {dataMode === 'development-seed' && (
+            <Input
+              label="Hall Name"
+              placeholder="Fourth Floor Seminar Hall"
+              {...form.register('name')}
+              error={form.formState.errors.name?.message}
+            />
+          )}
           <Input
             label="Building"
             {...form.register('building')}
             error={form.formState.errors.building?.message}
           />
           <Input label="Floor" type="number" {...form.register('floor')} />
-          <Select label="Wing" {...form.register('wing')}>
-            <option value="West">West</option>
-            <option value="Center">Center</option>
-            <option value="East">East</option>
-          </Select>
+          {dataMode === 'development-seed' && (
+            <Select label="Wing" {...form.register('wing')}>
+              <option value="West">West</option>
+              <option value="Center">Center</option>
+              <option value="East">East</option>
+            </Select>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <Input label="Seat Rows" type="number" {...form.register('rows')} />
             <Input label="Seat Columns" type="number" {...form.register('columns')} />
@@ -274,7 +417,11 @@ export function InfrastructurePage() {
         </EntityForm>
       )}
 
-      {activeEditorRoom && (
+      {activeEditorRoom && isLoadingLayout && (
+        <p className="text-xs text-[#64748B]" role="status">Loading saved seat layout…</p>
+      )}
+
+      {activeEditorRoom && !isLoadingLayout && !layoutLoadError && (
         <RoomSeatEditor
           room={activeEditorRoom}
           roomSeats={activeEditorSeats}
@@ -287,7 +434,7 @@ export function InfrastructurePage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredRooms.map((rm) => {
-          const roomSeats = seats.filter((s) => s.roomId === rm.id);
+          const roomSeats = currentSeats.filter((s) => s.roomId === rm.id);
           const blockedCount = roomSeats.filter((s) => !s.usable).length;
           const isAvailable = rm.available ?? true;
           return (
@@ -303,10 +450,10 @@ export function InfrastructurePage() {
                     {rm.code} · {rm.id}
                   </span>
                   <span className="text-xs font-mono text-[#64748B] tabular-nums">
-                    Floor {rm.floor} · {rm.wing}
+                    {rm.isGroundFloor ? 'Ground floor' : `Floor ${rm.floor}`}
                   </span>
                 </div>
-                <h2 className="text-base font-semibold text-[#0B2545] mt-1">{rm.name}</h2>
+                <h2 className="text-base font-semibold text-[#0B2545] mt-1">{rm.name ?? rm.code}</h2>
                 <p className="text-xs text-[#64748B] mt-0.5">{rm.building}</p>
                 <p className="text-xs text-[#0B2545] mt-1.5 tabular-nums font-mono">
                   Grid: {rm.rows}×{rm.columns} · Usable Capacity: {rm.capacity}

@@ -8,8 +8,8 @@ import {
   ChevronUp,
   ShieldAlert,
 } from 'lucide-react';
-import type { UserRole } from '../../../types/domain';
-import type { TimetableConflictSummary } from '../../../utils/timetableLogic';
+import type { UserRole } from '../../types/domain';
+import type { TimetableConflictSummary } from '../../utils/timetableLogic';
 
 interface ConflictVisualizationPanelProps {
   summary: TimetableConflictSummary;

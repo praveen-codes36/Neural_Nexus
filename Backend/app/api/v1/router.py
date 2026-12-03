@@ -5,6 +5,7 @@ from app.api.routers import (
     audit,
     auth,
     availability,
+    dashboard,
     departments,
     exports,
     health,
@@ -25,9 +26,11 @@ api_v1_router.include_router(departments.router)
 api_v1_router.include_router(academics.router)
 api_v1_router.include_router(resources.router)
 api_v1_router.include_router(availability.router)
+api_v1_router.include_router(dashboard.router)
 api_v1_router.include_router(policies.router)
 api_v1_router.include_router(imports.router)
 api_v1_router.include_router(exports.router)
 api_v1_router.include_router(audit.router)
 api_v1_router.include_router(scheduling.router)
 api_v1_router.include_router(portal.router)
+api_v1_router.include_router(portal.authenticated_router)

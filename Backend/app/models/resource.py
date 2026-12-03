@@ -1,7 +1,17 @@
 from datetime import date, time
 from enum import StrEnum
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Text, Time, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    Time,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
@@ -23,6 +33,7 @@ class Room(Base, TimestampMixin):
     rows: Mapped[int] = mapped_column(Integer, nullable=False)
     cols: Mapped[int] = mapped_column(Integer, nullable=False)
     regular_capacity: Mapped[int] = mapped_column(Integer, nullable=False)
+    seat_layout_json: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
     is_ground_floor: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_accessible: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_sick_room: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

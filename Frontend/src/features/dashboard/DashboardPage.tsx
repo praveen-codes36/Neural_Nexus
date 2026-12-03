@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -33,7 +33,7 @@ import {
 import { EmptyState, ErrorBanner, TableSkeleton } from '../../components/feedback/States';
 import { Button } from '../../components/ui/Button';
 import { Panel } from '../../components/ui/Card';
-import { apiClient } from '../../services/apiClient';
+import { apiClient, type DashboardStats } from '../../services/apiClient';
 import { useActivityStore } from '../../store/useActivityStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useExaminationStore } from '../../store/useExaminationStore';
@@ -149,6 +149,30 @@ export function DashboardPage() {
   const [sessionFilter, setSessionFilter] = useState<'all' | 'FN' | 'AN'>('all');
   const [activityFilter, setActivityFilter] = useState<'all' | ActivityCategory>('all');
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
+  const [liveStats, setLiveStats] = useState<DashboardStats | null>(null);
+  const [liveStatsError, setLiveStatsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (dataMode !== 'live-api') {
+      setLiveStats(null);
+      setLiveStatsError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setLiveStats(null);
+    setLiveStatsError(null);
+    void apiClient
+      .fetchDashboardStats(controller.signal)
+      .then(setLiveStats)
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setLiveStatsError(error instanceof Error ? error.message : 'Dashboard metrics failed.');
+        }
+      });
+
+    return () => controller.abort();
+  }, [dataMode, apiBaseUrl]);
 
   const availableFacultyCount = useMemo(
     () => faculty.filter((f) => f.available).length,
@@ -313,37 +337,73 @@ export function DashboardPage() {
   const kpiCards = [
     {
       label: 'Total registered students',
-      value: students.length.toLocaleString(),
-      supporting: `${registrations.length.toLocaleString()} course registrations`,
-      comparison: computeHistoricalComparison(students.length, historicalBaseline, 'studentCount'),
+      value:
+        dataMode === 'live-api'
+          ? (liveStats?.counts.students.toLocaleString() ?? '—')
+          : students.length.toLocaleString(),
+      supporting:
+        dataMode === 'live-api'
+          ? `${liveStats?.counts.registrations.toLocaleString() ?? '—'} database registrations`
+          : `${registrations.length.toLocaleString()} course registrations`,
+      comparison:
+        dataMode === 'live-api'
+          ? null
+          : computeHistoricalComparison(students.length, historicalBaseline, 'studentCount'),
       icon: GraduationCap,
       to: '/students',
     },
     {
       label: 'Active courses',
-      value: courses.length.toLocaleString(),
-      supporting: `${timetable?.entries.length ?? 0} scheduled · ${timetable?.unscheduledCourseIds.length ?? 0} unscheduled`,
-      comparison: computeHistoricalComparison(courses.length, historicalBaseline, 'courseCount'),
+      value:
+        dataMode === 'live-api'
+          ? (liveStats?.counts.courses.toLocaleString() ?? '—')
+          : courses.length.toLocaleString(),
+      supporting:
+        dataMode === 'live-api'
+          ? `${liveStats?.counts.examination_sessions ?? '—'} active examination sessions`
+          : `${timetable?.entries.length ?? 0} scheduled · ${timetable?.unscheduledCourseIds.length ?? 0} unscheduled`,
+      comparison:
+        dataMode === 'live-api'
+          ? null
+          : computeHistoricalComparison(courses.length, historicalBaseline, 'courseCount'),
       icon: BookOpen,
       to: '/courses',
     },
     {
       label: 'Available examination rooms',
-      value: rooms.length.toLocaleString(),
-      supporting: `${regularRooms.length} regular (${regularSeatsTotal} seats) · ${sickRooms.length} sick room`,
-      comparison: computeHistoricalComparison(rooms.length, historicalBaseline, 'roomCount'),
+      value:
+        dataMode === 'live-api'
+          ? (liveStats?.counts.rooms.toLocaleString() ?? '—')
+          : rooms.length.toLocaleString(),
+      supporting:
+        dataMode === 'live-api'
+          ? `${liveStats?.resource_utilization.assigned_seats ?? '—'} assigned seats · ${liveStats?.resource_utilization.utilization_percent ?? '—'}% utilization`
+          : `${regularRooms.length} regular (${regularSeatsTotal} seats) · ${sickRooms.length} sick room`,
+      comparison:
+        dataMode === 'live-api'
+          ? null
+          : computeHistoricalComparison(rooms.length, historicalBaseline, 'roomCount'),
       icon: Building2,
       to: '/infrastructure',
     },
     {
       label: 'Faculty available',
-      value: `${availableFacultyCount} / ${faculty.length}`,
-      supporting: `${facultyAssignments.length} duties assigned · ${availableTaCount} TAs ready`,
-      comparison: computeHistoricalComparison(
-        availableFacultyCount,
-        historicalBaseline,
-        'availableFacultyCount'
-      ),
+      value:
+        dataMode === 'live-api'
+          ? (liveStats?.counts.faculty.toLocaleString() ?? '—')
+          : `${availableFacultyCount} / ${faculty.length}`,
+      supporting:
+        dataMode === 'live-api'
+          ? `${liveStats?.counts.teaching_assistants ?? '—'} active teaching assistants`
+          : `${facultyAssignments.length} duties assigned · ${availableTaCount} TAs ready`,
+      comparison:
+        dataMode === 'live-api'
+          ? null
+          : computeHistoricalComparison(
+              availableFacultyCount,
+              historicalBaseline,
+              'availableFacultyCount'
+            ),
       icon: Users,
       to: '/faculty',
     },
@@ -439,6 +499,9 @@ export function DashboardPage() {
           }
         />
       )}
+      {dataMode === 'live-api' && liveStatsError && (
+        <ErrorBanner title="Live Dashboard Metrics Unavailable" message={liveStatsError} />
+      )}
 
       {/* A. KPI CARDS */}
       <section aria-label="Key Institutional Metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -493,6 +556,54 @@ export function DashboardPage() {
         })}
       </section>
 
+      {dataMode === 'live-api' && (
+        <Panel
+          title="Live Schedule Snapshot"
+          subtitle={
+            liveStats?.semester_id
+              ? `Database metrics for semester ${liveStats.semester_id}`
+              : 'Loading authorized statistics from the backend'
+          }
+        >
+          {liveStats ? (
+            <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
+              <div>
+                <dt className="text-xs text-[#64748B]">Latest run</dt>
+                <dd className="mt-1 font-semibold">{liveStats.schedule.latest_run_status ?? 'No run'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#64748B]">Latest version</dt>
+                <dd className="mt-1 font-semibold">
+                  {liveStats.schedule.status
+                    ? `${liveStats.schedule.status} · ${liveStats.schedule.validation_status}`
+                    : 'No schedule'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#64748B]">Validation</dt>
+                <dd className="mt-1 font-semibold">
+                  {liveStats.validation.status} · {liveStats.validation.violation_count} violation(s)
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#64748B]">Assignment utilization</dt>
+                <dd className="mt-1 font-semibold">
+                  {liveStats.resource_utilization.utilization_percent === null
+                    ? 'Not available'
+                    : `${liveStats.resource_utilization.utilization_percent}%`}
+                </dd>
+              </div>
+            </dl>
+          ) : liveStatsError ? (
+            <p className="text-sm text-[#C0392B]">No live metrics are being displayed.</p>
+          ) : (
+            <p className="text-sm text-[#64748B]">Loading database-backed statistics…</p>
+          )}
+        </Panel>
+      )}
+
+      {dataMode === 'development-seed' && (
+        <>
       {/* B. EXAMINATION READINESS */}
       <Panel
         title="Examination Readiness"
@@ -915,6 +1026,8 @@ export function DashboardPage() {
           )}
         </Panel>
       </div>
+        </>
+      )}
     </motion.div>
   );
 }

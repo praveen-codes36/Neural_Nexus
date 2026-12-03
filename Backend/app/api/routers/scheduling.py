@@ -2,19 +2,23 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.dependencies.auth import public_endpoint
-from app.api.dependencies.authz import require_permissions
+from app.api.dependencies.authz import (
+    GLOBAL_SCOPE_ROLES,
+    get_user_department_ids,
+    require_permissions,
+)
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.exceptions import AppError
-from app.models.academic import Semester
-from app.models.auth import User
+from app.models.academic import Course, Semester
+from app.models.auth import RoleName, User
 from app.models.resource import ExamDay, ExamSlot, FacultyProfile, Room, TAProfile
 from app.models.schedule import (
     ExamAssignment,
@@ -23,6 +27,7 @@ from app.models.schedule import (
     RunStatus,
     ScheduleDiff,
     ScheduleRun,
+    ScheduleValidationAttempt,
     ScheduleVersion,
     TAAssignment,
     ValidationStatus,
@@ -30,16 +35,37 @@ from app.models.schedule import (
 )
 from app.schemas.common import PaginatedResponse
 from app.services.schedule_service import (
+    ScheduleDispatchError,
     consume_sse_ticket,
     create_schedule_run,
     create_sse_ticket,
-    execute_schedule_run,
+    dispatch_schedule_run,
+    record_validation_attempt,
     schedule_job_snapshot,
     serialize_schedule_version,
 )
 from app.validators.independent_validator import validate_schedule_version
 
 router = APIRouter(tags=["Scheduling"])
+
+
+def _assert_schedule_scope(db: Session, actor: User, semester_id: int) -> None:
+    if actor.role.name in GLOBAL_SCOPE_ROLES:
+        return
+    if actor.role.name == RoleName.DEPT_COORDINATOR.value:
+        allowed_department_ids = get_user_department_ids(actor)
+        semester_department_ids = set(
+            db.scalars(
+                select(Course.department_id).where(Course.semester_id == semester_id).distinct()
+            ).all()
+        )
+        if semester_department_ids.issubset(allowed_department_ids):
+            return
+    raise AppError(
+        code="SCHEDULE_SCOPE_DENIED",
+        message="You are not authorized to access this schedule's data.",
+        status_code=status.HTTP_403_FORBIDDEN,
+    )
 
 
 class ScheduleRunCreate(BaseModel):
@@ -106,9 +132,9 @@ def _get_version_or_404(db: Session, version_id: int) -> ScheduleVersion:
 @router.post("/scheduling/jobs", status_code=status.HTTP_202_ACCEPTED)
 def start_schedule_generation(
     payload: ScheduleRunCreate,
-    background_tasks: BackgroundTasks,
     actor: User = Depends(require_permissions("schedules:run")),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     if db.get(Semester, payload.semester_id) is None:
         raise AppError(
@@ -122,27 +148,40 @@ def start_schedule_generation(
         actor_user_id=actor.id,
         random_seed=payload.random_seed,
     )
-    background_tasks.add_task(execute_schedule_run, db.get_bind(), run.id)
     snapshot = schedule_job_snapshot(run)
+    try:
+        dispatch_schedule_run(db, run, test_mode=settings.APP_ENV == "test")
+    except ScheduleDispatchError as exc:
+        raise AppError(
+            code="SCHEDULE_DISPATCH_FAILED",
+            message=(
+                "The schedule run was saved but could not be queued. "
+                "It will be retried automatically."
+            ),
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        ) from exc
     return {"jobId": str(run.id), "initialStatus": snapshot}
 
 
 @router.get("/scheduling/jobs/{job_id}")
 def get_schedule_generation_status(
     job_id: int,
-    _actor: User = Depends(require_permissions("schedules:read")),
+    actor: User = Depends(require_permissions("schedules:read")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return schedule_job_snapshot(_get_run_or_404(db, job_id))
+    run = _get_run_or_404(db, job_id)
+    _assert_schedule_scope(db, actor, run.semester_id)
+    return schedule_job_snapshot(run)
 
 
 @router.get("/scheduling/jobs/{job_id}/result")
 def get_schedule_generation_result(
     job_id: int,
-    _actor: User = Depends(require_permissions("schedules:read")),
+    actor: User = Depends(require_permissions("schedules:read")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     run = _get_run_or_404(db, job_id)
+    _assert_schedule_scope(db, actor, run.semester_id)
     if run.status != RunStatus.SUCCEEDED.value:
         raise AppError(
             code="SCHEDULE_RESULT_NOT_READY",
@@ -166,6 +205,7 @@ def cancel_schedule_generation(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     run = _get_run_or_404(db, job_id)
+    _assert_schedule_scope(db, actor, run.semester_id)
     if run.status == RunStatus.QUEUED.value:
         run.status = RunStatus.CANCELLED.value
         run.current_stage = "CANCELLED"
@@ -190,9 +230,10 @@ def _start_scenario_run(
     run_mode: str,
     actor: User,
     db: Session,
-    background_tasks: BackgroundTasks,
+    settings: Settings,
 ) -> dict[str, Any]:
     parent = _get_version_or_404(db, version_id)
+    _assert_schedule_scope(db, actor, parent.semester_id)
     if parent.status not in {VersionStatus.VALIDATED.value, VersionStatus.PUBLISHED.value}:
         raise AppError(
             code="SCHEDULE_BASELINE_NOT_VALID",
@@ -333,17 +374,28 @@ def _start_scenario_run(
         run_mode=run_mode,
         repair_config=repair_config,
     )
-    background_tasks.add_task(execute_schedule_run, db.get_bind(), run.id)
-    return {"jobId": str(run.id), "initialStatus": schedule_job_snapshot(run)}
+    snapshot = schedule_job_snapshot(run)
+    try:
+        dispatch_schedule_run(db, run, test_mode=settings.APP_ENV == "test")
+    except ScheduleDispatchError as exc:
+        raise AppError(
+            code="SCHEDULE_DISPATCH_FAILED",
+            message=(
+                "The schedule run was saved but could not be queued. "
+                "It will be retried automatically."
+            ),
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        ) from exc
+    return {"jobId": str(run.id), "initialStatus": snapshot}
 
 
 @router.post("/schedule-versions/{version_id}/repair", status_code=status.HTTP_202_ACCEPTED)
 def repair_schedule(
     version_id: int,
     payload: ScenarioRunRequest,
-    background_tasks: BackgroundTasks,
     actor: User = Depends(require_permissions("schedules:run")),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     return _start_scenario_run(
         version_id=version_id,
@@ -351,7 +403,7 @@ def repair_schedule(
         run_mode="REPAIR",
         actor=actor,
         db=db,
-        background_tasks=background_tasks,
+        settings=settings,
     )
 
 
@@ -359,9 +411,9 @@ def repair_schedule(
 def run_what_if_scenario(
     version_id: int,
     payload: ScenarioRunRequest,
-    background_tasks: BackgroundTasks,
     actor: User = Depends(require_permissions("schedules:run")),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     return _start_scenario_run(
         version_id=version_id,
@@ -369,7 +421,7 @@ def run_what_if_scenario(
         run_mode="WHAT_IF",
         actor=actor,
         db=db,
-        background_tasks=background_tasks,
+        settings=settings,
     )
 
 
@@ -380,7 +432,8 @@ def issue_schedule_events_ticket(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, str]:
-    _get_run_or_404(db, job_id)
+    run = _get_run_or_404(db, job_id)
+    _assert_schedule_scope(db, actor, run.semester_id)
     ticket = create_sse_ticket(
         db,
         run_id=job_id,
@@ -439,9 +492,10 @@ def list_schedule_versions(
     semester_id: int = Query(ge=1),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    _actor: User = Depends(require_permissions("schedules:read")),
+    actor: User = Depends(require_permissions("schedules:read")),
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[ScheduleVersionResponse]:
+    _assert_schedule_scope(db, actor, semester_id)
     stmt = select(ScheduleVersion).where(ScheduleVersion.semester_id == semester_id)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     items = db.scalars(
@@ -455,10 +509,11 @@ def list_schedule_versions(
 @router.get("/schedule-versions/{version_id}")
 def get_schedule_version(
     version_id: int,
-    _actor: User = Depends(require_permissions("schedules:read")),
+    actor: User = Depends(require_permissions("schedules:read")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     version = _get_version_or_404(db, version_id)
+    _assert_schedule_scope(db, actor, version.semester_id)
     return {
         "version": ScheduleVersionResponse.model_validate(version).model_dump(mode="json"),
         "schedule": serialize_schedule_version(db, version),
@@ -468,10 +523,11 @@ def get_schedule_version(
 @router.post("/schedule-versions/{version_id}/validate")
 def validate_schedule(
     version_id: int,
-    _actor: User = Depends(require_permissions("schedules:validate")),
+    actor: User = Depends(require_permissions("schedules:validate")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     version = _get_version_or_404(db, version_id)
+    _assert_schedule_scope(db, actor, version.semester_id)
     if version.status == VersionStatus.PUBLISHED.value:
         raise AppError(
             code="PUBLISHED_SCHEDULE_IMMUTABLE",
@@ -479,6 +535,12 @@ def validate_schedule(
             status_code=status.HTTP_409_CONFLICT,
         )
     report = validate_schedule_version(db, version.id)
+    record_validation_attempt(
+        db,
+        version_id=version.id,
+        report=report,
+        validated_by_user_id=actor.id,
+    )
     version.validation_report_json = report.to_dict()
     version.validation_status = (
         ValidationStatus.VALID.value if report.is_valid else ValidationStatus.INVALID.value
@@ -491,10 +553,63 @@ def validate_schedule(
 @router.get("/schedule-versions/{version_id}/validation")
 def get_schedule_validation(
     version_id: int,
-    _actor: User = Depends(require_permissions("schedules:read")),
+    actor: User = Depends(require_permissions("schedules:read")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return _get_version_or_404(db, version_id).validation_report_json
+    version = _get_version_or_404(db, version_id)
+    _assert_schedule_scope(db, actor, version.semester_id)
+    latest_attempt = db.scalars(
+        select(ScheduleValidationAttempt)
+        .where(ScheduleValidationAttempt.schedule_version_id == version.id)
+        .order_by(
+            ScheduleValidationAttempt.created_at.desc(),
+            ScheduleValidationAttempt.id.desc(),
+        )
+        .limit(1)
+    ).first()
+    if latest_attempt is not None:
+        return latest_attempt.report_json
+    return version.validation_report_json
+
+
+@router.get("/schedule-versions/{version_id}/validations")
+def get_schedule_validation_history(
+    version_id: int,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
+    actor: User = Depends(require_permissions("schedules:read")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    version = _get_version_or_404(db, version_id)
+    _assert_schedule_scope(db, actor, version.semester_id)
+    query = select(ScheduleValidationAttempt).where(
+        ScheduleValidationAttempt.schedule_version_id == version.id
+    )
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    attempts = db.scalars(
+        query.order_by(
+            ScheduleValidationAttempt.created_at.desc(),
+            ScheduleValidationAttempt.id.desc(),
+        )
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return {
+        "items": [
+            {
+                "id": attempt.id,
+                "schedule_version_id": attempt.schedule_version_id,
+                "validated_by_user_id": attempt.validated_by_user_id,
+                "status": attempt.status,
+                "report": attempt.report_json,
+                "created_at": attempt.created_at.isoformat(),
+            }
+            for attempt in attempts
+        ],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
 
 
 @router.post("/schedule-versions/{version_id}/publish")
@@ -504,6 +619,7 @@ def publish_schedule(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     version = _get_version_or_404(db, version_id)
+    _assert_schedule_scope(db, actor, version.semester_id)
     if version.is_locked:
         raise AppError(
             code="SCHEDULE_VERSION_LOCKED",
@@ -511,11 +627,18 @@ def publish_schedule(
             status_code=status.HTTP_409_CONFLICT,
         )
     report = validate_schedule_version(db, version.id)
+    attempt = record_validation_attempt(
+        db,
+        version_id=version.id,
+        report=report,
+        validated_by_user_id=actor.id,
+    )
+    db.flush()
     version.validation_report_json = report.to_dict()
     version.validation_status = (
         ValidationStatus.VALID.value if report.is_valid else ValidationStatus.INVALID.value
     )
-    if not report.is_valid:
+    if attempt.status != ValidationStatus.VALID.value:
         version.status = VersionStatus.DRAFT.value
         db.commit()
         raise AppError(
@@ -546,10 +669,11 @@ def publish_schedule(
 def set_schedule_lock(
     version_id: int,
     payload: LockRequest,
-    _actor: User = Depends(require_permissions("schedules:lock")),
+    actor: User = Depends(require_permissions("schedules:lock")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     version = _get_version_or_404(db, version_id)
+    _assert_schedule_scope(db, actor, version.semester_id)
     if version.status == VersionStatus.PUBLISHED.value and not payload.is_locked:
         raise AppError(
             code="PUBLISHED_SCHEDULE_LOCK_REQUIRED",
@@ -565,7 +689,7 @@ def set_schedule_lock(
 @router.get("/schedule-diffs/{diff_id}")
 def get_schedule_diff(
     diff_id: int,
-    _actor: User = Depends(require_permissions("schedules:read")),
+    actor: User = Depends(require_permissions("schedules:read")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     diff = db.get(ScheduleDiff, diff_id)
@@ -575,6 +699,10 @@ def get_schedule_diff(
             message="Schedule diff not found.",
             status_code=status.HTTP_404_NOT_FOUND,
         )
+    base = _get_version_or_404(db, diff.base_version_id)
+    target = _get_version_or_404(db, diff.target_version_id)
+    _assert_schedule_scope(db, actor, base.semester_id)
+    _assert_schedule_scope(db, actor, target.semester_id)
     return {
         "id": diff.id,
         "baseVersionId": diff.base_version_id,
@@ -586,10 +714,11 @@ def get_schedule_diff(
 @router.get("/schedule-versions/{version_id}/diff")
 def get_version_diff(
     version_id: int,
-    _actor: User = Depends(require_permissions("schedules:read")),
+    actor: User = Depends(require_permissions("schedules:read")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    _get_version_or_404(db, version_id)
+    version = _get_version_or_404(db, version_id)
+    _assert_schedule_scope(db, actor, version.semester_id)
     diff = db.scalars(
         select(ScheduleDiff)
         .where(ScheduleDiff.target_version_id == version_id)

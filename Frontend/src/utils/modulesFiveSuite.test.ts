@@ -306,5 +306,5 @@ test('Security helpers: CSV sanitization, file size/type validation, API URL val
   assert.throws(() => sanitizeBaseUrl('javascript:alert(1)'), ApiAdapterError);
 
   const qs = buildQueryString({ page: 2, limit: 25, search: 'CSE', filters: { dept: 'all', status: 'active' } });
-  assert.equal(qs, '?page=2&limit=25&search=CSE&status=active');
+  assert.equal(qs, '?page=2&page_size=25&search=CSE&status=active');
 });

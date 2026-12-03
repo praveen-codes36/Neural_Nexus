@@ -54,6 +54,99 @@ def _setup_tokens(client: TestClient) -> dict[str, str]:
     return tokens
 
 
+def test_room_layout_persistence_updates_capacity_and_protects_dimensions(
+    client: TestClient,
+) -> None:
+    tokens = _setup_tokens(client)
+    headers = {"Authorization": f"Bearer {tokens['SUPER_ADMIN']}"}
+    room_response = client.post(
+        "/api/v1/rooms",
+        headers=headers,
+        json={
+            "code": "LAYOUT-101",
+            "building": "Main",
+            "floor": 1,
+            "rows": 2,
+            "cols": 2,
+            "regular_capacity": 4,
+            "is_accessible": True,
+            "is_sick_room": False,
+        },
+    )
+    assert room_response.status_code == 201
+    room_id = room_response.json()["id"]
+
+    empty_layout = client.get(f"/api/v1/rooms/{room_id}/layout", headers=headers)
+    assert empty_layout.status_code == 200
+    assert empty_layout.json()["configured"] is False
+    assert empty_layout.json()["seats"] == []
+
+    layout = {
+        "rows": 2,
+        "columns": 2,
+        "seats": [
+            {
+                "id": f"{room_id}-r1c1",
+                "roomId": str(room_id),
+                "row": 1,
+                "column": 1,
+                "label": "A1",
+                "accessible": True,
+                "usable": True,
+            },
+            {
+                "id": f"{room_id}-r1c2",
+                "roomId": str(room_id),
+                "row": 1,
+                "column": 2,
+                "label": "A2",
+                "accessible": False,
+                "usable": True,
+            },
+            {
+                "id": f"{room_id}-r2c1",
+                "roomId": str(room_id),
+                "row": 2,
+                "column": 1,
+                "label": "B1",
+                "accessible": False,
+                "usable": False,
+            },
+            {
+                "id": f"{room_id}-r2c2",
+                "roomId": str(room_id),
+                "row": 2,
+                "column": 2,
+                "label": "B2",
+                "accessible": False,
+                "usable": True,
+            },
+        ],
+    }
+    saved_layout = client.put(
+        f"/api/v1/rooms/{room_id}/layout",
+        headers=headers,
+        json=layout,
+    )
+    assert saved_layout.status_code == 200
+    assert saved_layout.json()["configured"] is True
+    assert saved_layout.json()["capacity"] == 3
+    assert len(saved_layout.json()["seats"]) == 4
+
+    rooms = client.get("/api/v1/rooms", headers=headers)
+    saved_room = next(item for item in rooms.json()["items"] if item["id"] == room_id)
+    assert saved_room["regular_capacity"] == 3
+    assert saved_room["version"] == room_response.json()["version"] + 1
+
+    update_dimensions = client.patch(
+        f"/api/v1/rooms/{room_id}",
+        headers=headers,
+        json={"rows": 3, "version": saved_room["version"]},
+    )
+    assert update_dimensions.status_code == 409
+    assert update_dimensions.json()["error"]["code"] == ("ROOM_LAYOUT_MUST_USE_LAYOUT_ENDPOINT")
+
+
 def test_full_domain_crud_optimistic_locking_and_scope(
     client: TestClient, test_db_session: Session
 ) -> None:

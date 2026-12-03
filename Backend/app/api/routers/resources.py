@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
@@ -17,6 +19,7 @@ from app.schemas.domain import (
     FacultyResponse,
     FacultyUpdate,
     RoomCreate,
+    RoomLayoutUpdate,
     RoomResponse,
     RoomUpdate,
     TACreate,
@@ -60,6 +63,30 @@ def create_room(
     db: Session = Depends(get_db),
 ) -> RoomResponse:
     return DomainService.create_room(db, actor=actor, payload=payload)
+
+
+@router.get("/rooms/{room_id}/layout")
+def get_room_layout(
+    room_id: int,
+    _actor: User = Depends(require_permissions("resources:read")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return DomainService.get_room_layout(db, room_id=room_id)
+
+
+@router.put("/rooms/{room_id}/layout")
+def update_room_layout(
+    room_id: int,
+    payload: RoomLayoutUpdate,
+    actor: User = Depends(require_permissions("resources:manage")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return DomainService.save_room_layout(
+        db,
+        actor=actor,
+        room_id=room_id,
+        payload=payload,
+    )
 
 
 @router.patch("/rooms/{room_id}", response_model=RoomResponse)

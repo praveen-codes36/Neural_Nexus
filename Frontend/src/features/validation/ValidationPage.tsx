@@ -45,6 +45,7 @@ export function ValidationPage() {
     useResourceStore();
   const {
     timetable,
+    scheduleVersionId,
     roomAllocations,
     seatAllocations,
     facultyAssignments,
@@ -58,6 +59,7 @@ export function ValidationPage() {
   const [history, setHistory] = useState<IndependentValidationResult[]>([]);
   const [runningValidation, setRunningValidation] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   const computedLocalAudit = useMemo(
     () =>
@@ -107,6 +109,31 @@ export function ValidationPage() {
     }
   }, [dataMode, computedLocalAudit, history.length]);
 
+  useEffect(() => {
+    if (dataMode !== 'live-api') return;
+    if (scheduleVersionId === null) {
+      setLiveAuditResult(null);
+      setHistory([]);
+      setHistoryError(null);
+      return;
+    }
+    const controller = new AbortController();
+    setHistoryError(null);
+    void validationService.fetchValidationHistory(
+      scheduleVersionId,
+      'live-api',
+      controller.signal
+    ).then((records) => {
+      setHistory(records);
+      setLiveAuditResult(records[0] ?? null);
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        setHistoryError(error instanceof Error ? error.message : 'Unable to load persisted validation history.');
+      }
+    });
+    return () => controller.abort();
+  }, [dataMode, scheduleVersionId]);
+
   const handleRunIndependentValidation = async () => {
     setRunningValidation(true);
     setValidationError(null);
@@ -114,6 +141,7 @@ export function ValidationPage() {
     try {
       const result = await validationService.runValidation(
         {
+          scheduleVersionId,
           examinationId: examination.id,
           mode: dataMode,
           localContext: {
@@ -139,8 +167,23 @@ export function ValidationPage() {
       );
       if (dataMode === 'live-api') {
         setLiveAuditResult(result);
+        if (scheduleVersionId !== null) {
+          try {
+            const persistedHistory = await validationService.fetchValidationHistory(
+              scheduleVersionId,
+              'live-api'
+            );
+            setHistory(persistedHistory);
+            setHistoryError(null);
+          } catch (error) {
+            setHistoryError(
+              error instanceof Error ? error.message : 'Validation completed, but history could not be refreshed.'
+            );
+          }
+        }
+      } else {
+        setHistory((prev) => [result, ...prev].slice(0, 12));
       }
-      setHistory((prev) => [result, ...prev].slice(0, 12));
       pushToast({
         title: `Independent validation completed (${result.overallStatus})`,
         description: `${result.counts.passed} passed · ${result.counts.failed} failed · ${result.counts.warnings} warning(s)`,
@@ -235,6 +278,7 @@ export function ValidationPage() {
             variant="primary"
             size="sm"
             loading={runningValidation}
+            disabled={dataMode === 'live-api' && scheduleVersionId === null}
             onClick={handleRunIndependentValidation}
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -255,6 +299,11 @@ export function ValidationPage() {
           </div>
         </div>
       )}
+      {historyError && (
+        <div role="alert" className="p-3 rounded border border-[#F28C28]/40 bg-[#F28C28]/5 text-xs text-[#92400E]">
+          Persisted validation history could not be loaded: {historyError}
+        </div>
+      )}
 
       {!activeAudit ? (
         <Panel
@@ -262,8 +311,9 @@ export function ValidationPage() {
           subtitle="Live Backend API mode does not spoof local validation results."
         >
           <p className="text-xs text-[#64748B] py-3">
-            Click <strong>Run Independent Validation</strong> to invoke{' '}
-            <code className="font-mono">POST /api/v1/examinations/{examination.id}/validate</code>.
+            {scheduleVersionId === null
+              ? 'Generate a schedule in Live API mode to create a persisted version that can be validated.'
+              : <>Click <strong>Run Independent Validation</strong> to validate persisted schedule version {scheduleVersionId}.</>}
           </p>
         </Panel>
       ) : (
@@ -432,7 +482,9 @@ export function ValidationPage() {
           {/* Interactive SVG Constraint Graph */}
           <Panel
             title="Interactive Constraint Relationship Graph"
-            subtitle="Explore real links between policies (A–H), exams, student conflict edges, rooms, faculty, and TAs"
+            subtitle={dataMode === 'live-api'
+              ? 'The backend validation report does not include relationship edges; no graph is fabricated.'
+              : 'Explore real links between policies (A–H), exams, student conflict edges, rooms, faculty, and TAs'}
           >
             <ConstraintGraphSvg graph={activeAudit.graph} />
           </Panel>

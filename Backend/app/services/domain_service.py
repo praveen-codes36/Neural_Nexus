@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -48,6 +50,7 @@ from app.schemas.domain import (
     RegistrationCreate,
     RegistrationResponse,
     RoomCreate,
+    RoomLayoutUpdate,
     RoomResponse,
     RoomUpdate,
     SemesterCreate,
@@ -362,9 +365,7 @@ class DomainService:
             page=page,
             page_size=page_size,
         )
-        return [
-            _student_to_response(s, include_accessibility=include_acc) for s in items
-        ], total
+        return [_student_to_response(s, include_accessibility=include_acc) for s in items], total
 
     @staticmethod
     def create_student(db: Session, *, actor: User, payload: StudentCreate) -> StudentResponse:
@@ -379,9 +380,7 @@ class DomainService:
             user_id=payload.user_id,
             date_of_birth=payload.date_of_birth,
             verification_code_hash=(
-                hash_token(payload.verification_code.strip())
-                if payload.verification_code
-                else None
+                hash_token(payload.verification_code.strip()) if payload.verification_code else None
             ),
             is_pwd=payload.is_pwd,
             requires_ground_floor=payload.requires_ground_floor,
@@ -566,6 +565,29 @@ class DomainService:
             if payload.regular_capacity is not None
             else room.regular_capacity
         )
+        if room.seat_layout_json is not None and (
+            rows != room.rows or cols != room.cols or cap != room.regular_capacity
+        ):
+            raise AppError(
+                code="ROOM_LAYOUT_MUST_USE_LAYOUT_ENDPOINT",
+                message="Update room dimensions or capacity through the seat-layout endpoint.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if (
+            payload.is_accessible is False
+            and room.seat_layout_json is not None
+            and any(
+                seat.get("usable") is True and seat.get("accessible") is True
+                for seat in room.seat_layout_json
+            )
+        ):
+            raise AppError(
+                code="ROOM_ACCESSIBILITY_LAYOUT_CONFLICT",
+                message=(
+                    "Remove accessible seats from the layout before disabling room accessibility."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
         if rows * cols < cap:
             raise AppError(
                 code="INVALID_ROOM_CAPACITY",
@@ -591,6 +613,74 @@ class DomainService:
         db.commit()
         db.refresh(room)
         return RoomResponse.model_validate(room, from_attributes=True)
+
+    @staticmethod
+    def get_room_layout(db: Session, *, room_id: int) -> dict[str, Any]:
+        room = _get_or_404(db, Room, room_id, "Room")
+        return {
+            "roomId": str(room.id),
+            "rows": room.rows,
+            "columns": room.cols,
+            "capacity": room.regular_capacity,
+            "configured": room.seat_layout_json is not None,
+            "seats": [
+                {
+                    "id": seat["id"],
+                    "roomId": str(room.id),
+                    "row": seat["row"],
+                    "column": seat["column"],
+                    "label": seat["label"],
+                    "accessible": seat["accessible"],
+                    "usable": seat["usable"],
+                }
+                for seat in room.seat_layout_json or []
+            ],
+        }
+
+    @staticmethod
+    def save_room_layout(
+        db: Session,
+        *,
+        actor: User,
+        room_id: int,
+        payload: RoomLayoutUpdate,
+    ) -> dict[str, Any]:
+        room = _get_or_404(db, Room, room_id, "Room")
+        if any(seat.room_id != str(room.id) for seat in payload.seats):
+            raise AppError(
+                code="ROOM_LAYOUT_ID_MISMATCH",
+                message="Every seat in the layout must belong to the requested room.",
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        if not room.is_accessible and any(seat.accessible for seat in payload.seats):
+            raise AppError(
+                code="ROOM_NOT_ACCESSIBLE",
+                message="Accessible seats require the room to be marked accessible.",
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        capacity = sum(seat.usable for seat in payload.seats)
+        if capacity > 5000:
+            raise AppError(
+                code="ROOM_CAPACITY_TOO_LARGE",
+                message="Room capacity cannot exceed 5000 usable seats.",
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        room.rows = payload.rows
+        room.cols = payload.columns
+        room.regular_capacity = capacity
+        room.seat_layout_json = [seat.model_dump(exclude={"room_id"}) for seat in payload.seats]
+        room.version += 1
+        record_audit_event(
+            db,
+            actor_user_id=actor.id,
+            actor_role=actor.role.name,
+            action="ROOM_LAYOUT_UPDATED",
+            resource_type="room",
+            resource_id=room.id,
+        )
+        db.commit()
+        db.refresh(room)
+        return DomainService.get_room_layout(db, room_id=room.id)
 
     @staticmethod
     def delete_room(db: Session, *, room_id: int) -> None:
@@ -825,9 +915,7 @@ class DomainService:
         return ExamSlotResponse.model_validate(slot, from_attributes=True)
 
     @staticmethod
-    def update_exam_slot(
-        db: Session, *, slot_id: int, payload: ExamSlotUpdate
-    ) -> ExamSlotResponse:
+    def update_exam_slot(db: Session, *, slot_id: int, payload: ExamSlotUpdate) -> ExamSlotResponse:
         slot = _get_or_404(db, ExamSlot, slot_id, "ExamSlot")
         _assert_version(slot.version, payload.version)
         start = payload.start_time or slot.start_time
@@ -891,6 +979,24 @@ class DomainService:
         slot = _get_or_404(db, ExamSlot, payload.exam_slot_id, "ExamSlot")
         day = _get_or_404(db, ExamDay, slot.exam_day_id, "ExamDay")
         _get_or_404(db, Department, payload.department_id, "Department")
+        if actor.role.name == RoleName.FACULTY.value:
+            profile = db.scalars(
+                select(FacultyProfile).where(FacultyProfile.user_id == actor.id)
+            ).first()
+            if profile is None or profile.department_id != payload.department_id:
+                raise AppError(
+                    code="AVAILABILITY_SCOPE_DENIED",
+                    message="Availability requests must use your own faculty department.",
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
+        elif actor.role.name == RoleName.TEACHING_ASSISTANT.value:
+            profile = db.scalars(select(TAProfile).where(TAProfile.user_id == actor.id)).first()
+            if profile is None or profile.department_id != payload.department_id:
+                raise AppError(
+                    code="AVAILABILITY_SCOPE_DENIED",
+                    message="Availability requests must use your own TA department.",
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
 
         policy = db.scalars(
             select(PolicyConfig).where(PolicyConfig.semester_id == day.semester_id)

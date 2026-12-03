@@ -1,11 +1,11 @@
 import json
 import logging
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models.academic import Department, Student
@@ -17,6 +17,7 @@ from app.models.schedule import (
     RunStatus,
     ScheduleDiff,
     ScheduleRun,
+    ScheduleValidationAttempt,
     ScheduleVersion,
     SeatAssignment,
     SSETicket,
@@ -26,12 +27,16 @@ from app.models.schedule import (
 )
 from app.solvers.ingest import ingest_semester_dataset
 from app.solvers.pipeline import run_solver_pipeline
-from app.validators.independent_validator import validate_schedule_version
+from app.validators.independent_validator import ValidationReport, validate_schedule_version
 
 logger = logging.getLogger(__name__)
 
 
 class ScheduleRunCancelled(Exception):
+    pass
+
+
+class ScheduleDispatchError(Exception):
     pass
 
 
@@ -61,12 +66,60 @@ def create_schedule_run(
     return run
 
 
+def record_validation_attempt(
+    db: Session,
+    *,
+    version_id: int,
+    report: ValidationReport,
+    validated_by_user_id: int | None,
+) -> ScheduleValidationAttempt:
+    attempt = ScheduleValidationAttempt(
+        schedule_version_id=version_id,
+        validated_by_user_id=validated_by_user_id,
+        status=(
+            ValidationStatus.VALID.value if report.is_valid else ValidationStatus.INVALID.value
+        ),
+        report_json=report.to_dict(),
+    )
+    db.add(attempt)
+    return attempt
+
+
+def dispatch_schedule_run(db: Session, run: ScheduleRun, *, test_mode: bool = False) -> None:
+    if test_mode:
+        execute_schedule_run(db.get_bind(), run.id)
+        db.refresh(run)
+        return
+
+    run.dispatch_requested_at = datetime.now(UTC)
+    db.commit()
+    try:
+        from app.tasks import execute_schedule_run_task
+
+        execute_schedule_run_task.apply_async(args=[run.id], queue="schedule-runs")
+    except Exception as exc:
+        logger.exception("Failed to enqueue schedule run", extra={"run_id": run.id})
+        db.refresh(run)
+        if run.status == RunStatus.QUEUED.value:
+            run.dispatch_requested_at = None
+            db.commit()
+        raise ScheduleDispatchError("Schedule run could not be queued.") from exc
+
+
 def _update_run(db: Session, run_id: int, **changes: Any) -> ScheduleRun | None:
     run = db.get(ScheduleRun, run_id)
     if run is None:
         return None
     for key, value in changes.items():
         setattr(run, key, value)
+    if changes.get("status") in {
+        RunStatus.SUCCEEDED.value,
+        RunStatus.INFEASIBLE.value,
+        RunStatus.FAILED.value,
+        RunStatus.CANCELLED.value,
+    }:
+        run.worker_lease_expires_at = None
+        run.dispatch_requested_at = None
     db.commit()
     db.refresh(run)
     return run
@@ -90,6 +143,16 @@ def _persist_pipeline_result(
         )
         or 0
     ) + 1
+    room_layout_snapshot: dict[str, dict[str, Any]] = {}
+    for room_id in {item.room_id for item in pipeline_result.room_assignments}:
+        room = dataset.rooms[room_id]
+        room_layout_snapshot[str(room_id)] = {
+            "configured": room.usable_seat_coordinates is not None,
+            "usable_seats": [list(coordinate) for coordinate in room.usable_seat_coordinates or ()],
+            "accessible_seats": [
+                list(coordinate) for coordinate in room.accessible_seat_coordinates or ()
+            ],
+        }
     version = ScheduleVersion(
         semester_id=run.semester_id,
         run_id=run.id,
@@ -102,6 +165,7 @@ def _persist_pipeline_result(
             **run.policy_snapshot_json,
             "scenario_constraints": run.repair_config_json or {},
         },
+        room_layout_snapshot_json=room_layout_snapshot,
         dataset_checksum=dataset.dataset_checksum,
     )
     db.add(version)
@@ -157,6 +221,12 @@ def _persist_pipeline_result(
     db.flush()
 
     report = validate_schedule_version(db, version.id)
+    record_validation_attempt(
+        db,
+        version_id=version.id,
+        report=report,
+        validated_by_user_id=run.initiated_by_user_id,
+    )
     version.validation_report_json = report.to_dict()
     version.validation_status = (
         ValidationStatus.VALID.value if report.is_valid else ValidationStatus.INVALID.value
@@ -166,6 +236,8 @@ def _persist_pipeline_result(
     run.status = RunStatus.SUCCEEDED.value
     run.current_stage = "COMPLETED"
     run.completed_at = datetime.now(UTC)
+    run.worker_lease_expires_at = None
+    run.dispatch_requested_at = None
     run.stage_timings_json = pipeline_result.stage_timings
     run.dataset_checksum = dataset.dataset_checksum
     if version.parent_version_id is not None:
@@ -327,13 +399,38 @@ def execute_schedule_run(bind: Any, run_id: int) -> None:
     )
     try:
         with session_factory() as db:
-            run = db.get(ScheduleRun, run_id)
-            if run is None or run.status != RunStatus.QUEUED.value:
-                return
-            run.status = RunStatus.RUNNING.value
-            run.current_stage = "INGEST"
-            run.started_at = datetime.now(UTC)
+            now = datetime.now(UTC)
+            claim = db.execute(
+                update(ScheduleRun)
+                .where(
+                    ScheduleRun.id == run_id,
+                    or_(
+                        ScheduleRun.status == RunStatus.QUEUED.value,
+                        and_(
+                            ScheduleRun.status == RunStatus.RUNNING.value,
+                            ScheduleRun.current_stage != "CANCEL_REQUESTED",
+                            or_(
+                                ScheduleRun.worker_lease_expires_at.is_(None),
+                                ScheduleRun.worker_lease_expires_at <= now,
+                            ),
+                        ),
+                    ),
+                )
+                .values(
+                    status=RunStatus.RUNNING.value,
+                    current_stage="INGEST",
+                    started_at=func.coalesce(ScheduleRun.started_at, now),
+                    worker_lease_expires_at=now + timedelta(minutes=15),
+                    worker_attempts=ScheduleRun.worker_attempts + 1,
+                    dispatch_requested_at=None,
+                )
+            )
             db.commit()
+            if claim.rowcount != 1:
+                return
+            run = db.get(ScheduleRun, run_id)
+            if run is None:
+                raise RuntimeError(f"Schedule run {run_id} disappeared after claim.")
 
             repair_config = run.repair_config_json or {}
             dataset, ingest_findings = ingest_semester_dataset(
@@ -357,6 +454,8 @@ def execute_schedule_run(bind: Any, run_id: int) -> None:
                     for finding in ingest_findings
                 ]
                 run.completed_at = datetime.now(UTC)
+                run.worker_lease_expires_at = None
+                run.dispatch_requested_at = None
                 db.commit()
                 return
             dataset = _apply_repair_configuration(dataset, repair_config)
@@ -374,6 +473,8 @@ def execute_schedule_run(bind: Any, run_id: int) -> None:
                     }
                 ]
                 run.completed_at = datetime.now(UTC)
+                run.worker_lease_expires_at = None
+                run.dispatch_requested_at = None
                 db.commit()
                 return
 
@@ -389,6 +490,7 @@ def execute_schedule_run(bind: Any, run_id: int) -> None:
                     if current is None or current.current_stage == "CANCEL_REQUESTED":
                         raise ScheduleRunCancelled
                     current.current_stage = stage
+                    current.worker_lease_expires_at = datetime.now(UTC) + timedelta(minutes=15)
                     stage_db.commit()
 
             try:
@@ -410,6 +512,8 @@ def execute_schedule_run(bind: Any, run_id: int) -> None:
                 run.status = "CANCELLED"
                 run.current_stage = "CANCELLED"
                 run.completed_at = datetime.now(UTC)
+                run.worker_lease_expires_at = None
+                run.dispatch_requested_at = None
                 db.commit()
                 return
             run.stage_timings_json = result.stage_timings
@@ -426,6 +530,8 @@ def execute_schedule_run(bind: Any, run_id: int) -> None:
                 run.status = RunStatus.INFEASIBLE.value
                 run.current_stage = result.findings[-1].stage if result.findings else "SOLVER"
                 run.completed_at = datetime.now(UTC)
+                run.worker_lease_expires_at = None
+                run.dispatch_requested_at = None
                 db.commit()
                 return
             run.current_stage = "VALIDATING_RESULT"
@@ -442,6 +548,8 @@ def execute_schedule_run(bind: Any, run_id: int) -> None:
                 run.status = RunStatus.FAILED.value
                 run.current_stage = "FAILED"
                 run.completed_at = datetime.now(UTC)
+                run.worker_lease_expires_at = None
+                run.dispatch_requested_at = None
                 db.commit()
 
 
@@ -654,6 +762,8 @@ def serialize_schedule_version(db: Session, version: ScheduleVersion) -> dict[st
     report = version.validation_report_json
     generated_at = (version.updated_at or version.created_at).isoformat()
     output = {
+        "scheduleVersionId": version.id,
+        "scheduleVersionStatus": version.status,
         "timetable": {
             "id": f"tt-{version.id}",
             "examinationId": str(version.semester_id),

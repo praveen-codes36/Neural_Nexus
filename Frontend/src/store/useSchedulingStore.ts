@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { apiClient } from '../services/apiClient';
+import { apiClient, type ScheduleVersionPublishResponse } from '../services/apiClient';
 import {
   createIdleDomains,
   type SolverAdapter,
@@ -21,6 +21,7 @@ import { runSchedulingPipeline, type SchedulingInput } from '../utils/schedulerE
 
 export interface ScheduleRunRecord {
   id: string;
+  versionId?: number;
   generatedAt: string;
   mode: DataMode;
   policyId: string;
@@ -95,6 +96,8 @@ interface SchedulingState {
   solverStatus: SolverStatusSnapshot | null;
   selectedDepartmentIds: string[];
   timetable: Timetable | null;
+  scheduleVersionId: number | null;
+  scheduleVersionStatus: string | null;
   roomAllocations: RoomAllocation[];
   seatAllocations: SeatAllocation[];
   facultyAssignments: FacultyAssignment[];
@@ -112,6 +115,7 @@ interface SchedulingState {
   cancelSolverGeneration: () => Promise<void>;
   runGeneration: (input: SchedulingInput) => Promise<boolean>;
   clearSchedule: () => void;
+  publishScheduleVersion: () => Promise<ScheduleVersionPublishResponse>;
 }
 
 export const useSchedulingStore = create<SchedulingState>((set, get) => ({
@@ -158,6 +162,8 @@ export const useSchedulingStore = create<SchedulingState>((set, get) => ({
   },
   selectedDepartmentIds: [],
   timetable: initialSchedule.timetable,
+  scheduleVersionId: null,
+  scheduleVersionStatus: null,
   roomAllocations: initialSchedule.roomAllocations,
   seatAllocations: initialSchedule.seatAllocations,
   facultyAssignments: initialSchedule.facultyAssignments,
@@ -261,6 +267,7 @@ export const useSchedulingStore = create<SchedulingState>((set, get) => ({
 
             const runRecord: ScheduleRunRecord = {
               id: `run-${Date.now()}`,
+              versionId: output.scheduleVersionId,
               generatedAt: output.timetable.generatedAt,
               mode: output.timetable.mode,
               policyId: output.timetable.policyId ?? request.policy.id,
@@ -279,6 +286,8 @@ export const useSchedulingStore = create<SchedulingState>((set, get) => ({
 
             set((state) => ({
               timetable: output.timetable,
+              scheduleVersionId: output.scheduleVersionId ?? null,
+              scheduleVersionStatus: output.scheduleVersionStatus ?? null,
               roomAllocations: output.roomAllocations,
               seatAllocations: output.seatAllocations,
               facultyAssignments: output.facultyAssignments,
@@ -502,6 +511,7 @@ export const useSchedulingStore = create<SchedulingState>((set, get) => ({
       const output = await apiClient.runScheduleGeneration(input);
       const runRecord: ScheduleRunRecord = {
         id: `run-${Date.now()}`,
+        versionId: output.scheduleVersionId,
         generatedAt: output.timetable.generatedAt,
         mode: output.timetable.mode,
         policyId: output.timetable.policyId ?? input.policy.id,
@@ -519,6 +529,8 @@ export const useSchedulingStore = create<SchedulingState>((set, get) => ({
       };
       set((state) => ({
         timetable: output.timetable,
+        scheduleVersionId: output.scheduleVersionId ?? null,
+        scheduleVersionStatus: output.scheduleVersionStatus ?? null,
         roomAllocations: output.roomAllocations,
         seatAllocations: output.seatAllocations,
         facultyAssignments: output.facultyAssignments,
@@ -563,6 +575,8 @@ export const useSchedulingStore = create<SchedulingState>((set, get) => ({
     cleanupActiveHandle();
     set({
       timetable: null,
+      scheduleVersionId: null,
+      scheduleVersionStatus: null,
       roomAllocations: [],
       seatAllocations: [],
       facultyAssignments: [],
@@ -582,5 +596,15 @@ export const useSchedulingStore = create<SchedulingState>((set, get) => ({
         errorMessage: null,
       },
     });
+  },
+
+  publishScheduleVersion: async () => {
+    const versionId = get().scheduleVersionId;
+    if (versionId === null) {
+      throw new Error('There is no persisted schedule version to publish.');
+    }
+    const published = await apiClient.publishScheduleVersion(versionId);
+    set({ scheduleVersionStatus: published.status });
+    return published;
   },
 }));

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { LanguageCode } from '../src/i18n/translations';
+import type { LanguageCode } from '../i18n/translations';
 
 export type FontSizeOption = 'sm' | 'md' | 'lg';
 

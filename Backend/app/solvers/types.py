@@ -74,6 +74,8 @@ class RoomInput:
     is_ground_floor: bool
     is_accessible: bool
     is_sick_room: bool
+    usable_seat_coordinates: tuple[tuple[int, int], ...] | None = None
+    accessible_seat_coordinates: tuple[tuple[int, int], ...] | None = None
 
 
 @dataclass(frozen=True)

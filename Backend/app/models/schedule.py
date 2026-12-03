@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     UniqueConstraint,
@@ -64,6 +65,13 @@ class ScheduleRun(Base, TimestampMixin):
     infeasibility_findings_json: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    worker_lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    worker_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    dispatch_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class ScheduleVersion(Base, TimestampMixin):
@@ -97,11 +105,33 @@ class ScheduleVersion(Base, TimestampMixin):
     )
     validation_report_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     policy_snapshot_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    room_layout_snapshot_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     dataset_checksum: Mapped[str] = mapped_column(String(128), nullable=False)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     published_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+
+
+class ScheduleValidationAttempt(Base, TimestampMixin):
+    __tablename__ = "schedule_validation_attempts"
+    __table_args__ = (
+        Index(
+            "ix_schedule_validation_attempts_version_created",
+            "schedule_version_id",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    schedule_version_id: Mapped[int] = mapped_column(
+        ForeignKey("schedule_versions.id", ondelete="CASCADE"), nullable=False
+    )
+    validated_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    report_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
 
 
 class ExamAssignment(Base):

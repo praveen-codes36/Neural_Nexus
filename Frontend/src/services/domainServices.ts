@@ -2,9 +2,14 @@ import type { AuthUser, DataMode, Examination } from '../types/domain';
 import { apiClient, ApiAdapterError } from './apiClient';
 import type {
   IndependentValidationResult,
+  ValidationCategoryCode,
+  ValidationCheckStatus,
   ValidationDatasetContext,
 } from '../utils/validationAnalysisLogic';
-import { runIndependentValidationAudit } from '../utils/validationAnalysisLogic';
+import {
+  deriveCategoryStatus,
+  runIndependentValidationAudit,
+} from '../utils/validationAnalysisLogic';
 import type {
   ScenarioDisruptionConfig,
   ScenarioRepairResponse,
@@ -19,6 +24,156 @@ import { performLocalPublicSeatLookup } from '../utils/studentPortalLogic';
 export interface LoginRequest {
   email: string;
   password: string;
+}
+
+interface BackendValidationReport {
+  is_valid: boolean;
+  status: string;
+  checks_run: string[];
+  violation_count: number;
+  violations: Array<{
+    rule: string;
+    message: string;
+    details: Record<string, unknown>;
+  }>;
+}
+
+interface BackendValidationAttempt {
+  id: number;
+  report: BackendValidationReport;
+  created_at: string;
+}
+
+const VALIDATION_GROUPS: Array<{
+  code: ValidationCategoryCode;
+  title: string;
+  subtitle: string;
+  check: string;
+  route: string;
+}> = [
+  {
+    code: 'A',
+    title: 'Schedule Completeness & Window',
+    subtitle: 'Exam assignments and active calendar bounds',
+    check: 'EXAM_COMPLETENESS_AND_WINDOW',
+    route: '/scheduling',
+  },
+  {
+    code: 'B',
+    title: 'Student Conflicts & Preparation Gaps',
+    subtitle: 'Direct clashes and required preparation intervals',
+    check: 'STUDENT_CONFLICTS_AND_GAPS',
+    route: '/timetable',
+  },
+  {
+    code: 'C',
+    title: 'Seating, Capacity & Accessibility',
+    subtitle: 'Seat capacity, accessibility and adjacency constraints',
+    check: 'SEATING_CAPACITY_ACCESSIBILITY_ADJACENCY',
+    route: '/seating',
+  },
+  {
+    code: 'D',
+    title: 'Faculty Duties & Quotas',
+    subtitle: 'Faculty eligibility, availability and duty limits',
+    check: 'FACULTY_DUTIES_QUOTAS_AVAILABILITY',
+    route: '/duties',
+  },
+  {
+    code: 'E',
+    title: 'TA Staffing & Workload',
+    subtitle: 'TA ratios, availability and workload balance',
+    check: 'TA_RATIO_AVAILABILITY_BALANCE',
+    route: '/duties',
+  },
+];
+
+const OTHER_VALIDATION_CATEGORIES: Array<{
+  code: ValidationCategoryCode;
+  title: string;
+  subtitle: string;
+}> = [
+  { code: 'F', title: 'Department Mixing', subtitle: 'Not reported by the backend validator' },
+  { code: 'G', title: 'Standalone Availability', subtitle: 'Covered within staffing checks where applicable' },
+  { code: 'H', title: 'Standalone Sick-Room Coverage', subtitle: 'Not reported as a separate backend check' },
+];
+
+function validationGroupForRule(rule: string): ValidationCategoryCode {
+  if (rule.startsWith('EXAM') || rule.startsWith('COURSE')) return 'A';
+  if (rule.startsWith('STUDENT') || rule.startsWith('GAP')) return 'B';
+  if (
+    rule.startsWith('SEAT')
+    || rule.startsWith('CAPACITY')
+    || rule.startsWith('ACCESS')
+  ) return 'C';
+  if (rule.startsWith('FACULTY')) return 'D';
+  if (rule.startsWith('TA')) return 'E';
+  return 'A';
+}
+
+function mapBackendValidation(
+  report: BackendValidationReport,
+  id: string,
+  validatedAt: string
+): IndependentValidationResult {
+  const checks = VALIDATION_GROUPS
+    .filter((group) => report.checks_run.includes(group.check))
+    .map((group) => {
+      const violations = report.violations.filter(
+        (violation) => validationGroupForRule(violation.rule) === group.code
+      );
+      const status: ValidationCheckStatus = violations.length > 0 ? 'FAIL' : 'PASS';
+      return {
+        id: `${id}-${group.code}`,
+        categoryCode: group.code,
+        categoryTitle: group.title,
+        constraintName: group.check.replaceAll('_', ' '),
+        description: group.subtitle,
+        status,
+        affectedCount: violations.length,
+        severity: 'mandatory' as const,
+        lastValidatedAt: validatedAt,
+        evidence: violations.map((violation) => `${violation.rule}: ${violation.message}`).join('\n')
+          || 'Backend validation check completed with no reported violations.',
+        affectedEntityLabels: violations.map(
+          (violation) => `${violation.rule}: ${violation.message}`
+        ),
+        targetRoute: group.route,
+      };
+    });
+
+  const allCategories = [...VALIDATION_GROUPS, ...OTHER_VALIDATION_CATEGORIES];
+  const categories = allCategories.map((group) => {
+    const categoryChecks = checks.filter((check) => check.categoryCode === group.code);
+    const status = deriveCategoryStatus(categoryChecks.map((check) => check.status));
+    return {
+      code: group.code,
+      title: group.title,
+      subtitle: group.subtitle,
+      status,
+      totalChecks: categoryChecks.length,
+      passedCount: categoryChecks.filter((check) => check.status === 'PASS').length,
+      failedCount: categoryChecks.filter((check) => check.status === 'FAIL').length,
+      warningCount: 0,
+      notCheckedCount: categoryChecks.length === 0 ? 1 : 0,
+      affectedRecordsCount: categoryChecks.reduce((sum, check) => sum + check.affectedCount, 0),
+    };
+  });
+  const failed = checks.filter((check) => check.status === 'FAIL').length;
+  const passed = checks.filter((check) => check.status === 'PASS').length;
+  const notChecked = categories.filter((category) => category.status === 'NOT_CHECKED').length;
+
+  return {
+    id,
+    validatedAt,
+    sourceMode: 'live-api',
+    overallStatus: report.is_valid ? 'PASS' : 'FAIL',
+    categories,
+    checks,
+    diagnostics: [],
+    graph: { nodes: [], edges: [], activeConflictCount: report.violation_count },
+    counts: { passed, failed, warnings: 0, notChecked },
+  };
 }
 
 export interface AuthSessionResponse {
@@ -123,6 +278,7 @@ export const authService = {
 export const validationService = {
   async runValidation(
     params: {
+      scheduleVersionId: number | null;
       examinationId: string;
       mode: DataMode;
       localContext: ValidationDatasetContext;
@@ -130,24 +286,38 @@ export const validationService = {
     signal?: AbortSignal
   ): Promise<IndependentValidationResult> {
     if (params.mode === 'live-api') {
-      // Strictly rely on backend validation API in live-api mode — never spoof local PASS
-      return apiClient.requestJson<IndependentValidationResult>(
-        `/examinations/${encodeURIComponent(params.examinationId)}/validate`,
+      if (params.scheduleVersionId === null) {
+        throw new ApiAdapterError(
+          'Generate or select a persisted schedule version before running backend validation.',
+          409,
+          '/schedule-versions',
+          params.mode,
+          { code: 'CONFLICT_DUPLICATE' }
+        );
+      }
+      const report = await apiClient.requestJson<BackendValidationReport>(
+        `/schedule-versions/${params.scheduleVersionId}/validate`,
         { method: 'POST', signal }
       );
+      return mapBackendValidation(report, `version-${params.scheduleVersionId}`, new Date().toISOString());
     }
     return runIndependentValidationAudit(params.localContext);
   },
 
   async fetchValidationHistory(
-    examinationId: string,
+    scheduleVersionId: number,
     mode: DataMode,
     signal?: AbortSignal
   ): Promise<IndependentValidationResult[]> {
     if (mode === 'live-api') {
-      return apiClient.requestJson<IndependentValidationResult[]>(
-        `/examinations/${encodeURIComponent(examinationId)}/validations`,
+      const history = await apiClient.requestJson<{
+        items: BackendValidationAttempt[];
+      }>(
+        `/schedule-versions/${scheduleVersionId}/validations?page=1&page_size=12`,
         { signal }
+      );
+      return history.items.map((attempt) =>
+        mapBackendValidation(attempt.report, `attempt-${attempt.id}`, attempt.created_at)
       );
     }
     return [];

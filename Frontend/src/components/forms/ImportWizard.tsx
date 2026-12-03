@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { ErrorBanner } from '../feedback/States';
-import { apiClient } from '../../services/apiClient';
+import { apiClient, type ImportJobResponse } from '../../services/apiClient';
 import { useActivityStore } from '../../store/useActivityStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useInstitutionalStore } from '../../store/useInstitutionalStore';
@@ -63,12 +63,126 @@ CSE26B001,Duplicate Existing Student,dup@sample.edu.in,CSE,SEM1,active,none`,
   courses: `course_code,course_title,dept,sem,credits,duration,type,category
 CSE795,Zero Knowledge Cryptography,CSE,SEM7,3,180,theory,Elective
 ECE792,Photonic Integrated Circuits,ECE,SEM7,4,180,theory,Core`,
-  registrations: `roll_no,course_code,reg_type,verified
-CSE26B001,CSE713,regular,true
-CSE26B002,UNKNOWN_COURSE,regular,true`,
+  registrations: `roll_no,course_code,semester,reg_type,verified
+CSE26B001,CSE713,SEM1,regular,true
+CSE26B002,UNKNOWN_COURSE,SEM1,regular,true`,
   faculty: `emp_code,full_name,email,dept,designation,max_duties
 FAC-CSE-88,Dr. Nandini Krishnan,nandini88@sample.edu.in,CSE,Associate Professor,6`,
 };
+
+function csvCell(value: unknown): string {
+  const text = value === null || value === undefined ? '' : String(value);
+  const firstNonWhitespace = text.trimStart()[0];
+  if (firstNonWhitespace && '=+-@\t\r'.includes(firstNonWhitespace)) {
+    throw new Error('Rows containing spreadsheet formulas cannot be sent for import.');
+  }
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function buildBackendImportCsv(
+  entity: ImportEntityType,
+  rawRows: Record<string, unknown>[],
+  columnMap: Record<string, string>,
+  departments: Department[],
+  semesters: Array<{ id: string; code: string }>,
+  students: Student[],
+  courses: Course[]
+): string {
+  const pick = (row: Record<string, unknown>, key: string) => {
+    const column = columnMap[key];
+    return column ? String(row[column] ?? '').trim() : '';
+  };
+  const departmentCode = (value: string) =>
+    departments.find((department) =>
+      department.id.toLowerCase() === value.toLowerCase()
+      || department.code.toLowerCase() === value.toLowerCase()
+    )?.code ?? value;
+  const semesterCode = (value: string) =>
+    semesters.find((semester) =>
+      semester.id.toLowerCase() === value.toLowerCase()
+      || semester.code.toLowerCase() === value.toLowerCase()
+    )?.code ?? value;
+  let headers: string[];
+  let rows: Array<Record<string, unknown>>;
+
+  if (entity === 'students') {
+    headers = [
+      'roll_number',
+      'full_name',
+      'department_code',
+      'semester_code',
+      'is_pwd',
+      'requires_ground_floor',
+      'requires_sick_room',
+    ];
+    rows = rawRows.map((row) => {
+      const need = pick(row, 'accessibilityNeed').toLowerCase();
+      return {
+        roll_number: pick(row, 'rollNumber'),
+        full_name: pick(row, 'name'),
+        department_code: departmentCode(pick(row, 'department')),
+        semester_code: semesterCode(pick(row, 'semester')),
+        is_pwd: need !== '' && need !== 'none',
+        requires_ground_floor: need === 'wheelchair-ground-floor',
+        requires_sick_room: need === 'medical-isolation',
+      };
+    });
+  } else if (entity === 'courses') {
+    headers = [
+      'code',
+      'title',
+      'department_code',
+      'semester_code',
+      'exam_duration_minutes',
+      'is_exam_required',
+    ];
+    rows = rawRows.map((row) => {
+      return {
+        code: pick(row, 'code'),
+        title: pick(row, 'title'),
+        department_code: departmentCode(pick(row, 'department')),
+        semester_code: semesterCode(pick(row, 'semester')),
+        exam_duration_minutes: pick(row, 'durationMinutes') || 180,
+        is_exam_required: true,
+      };
+    });
+  } else if (entity === 'registrations') {
+    headers = ['roll_number', 'course_code', 'semester_code', 'is_eligible'];
+    rows = rawRows.map((row) => {
+      const studentValue = pick(row, 'student');
+      const courseValue = pick(row, 'course');
+      const student = students.find((item) =>
+        item.id.toLowerCase() === studentValue.toLowerCase()
+        || item.rollNumber.toLowerCase() === studentValue.toLowerCase()
+      );
+      const course = courses.find((item) =>
+        item.id.toLowerCase() === courseValue.toLowerCase()
+        || item.code.toLowerCase() === courseValue.toLowerCase()
+      );
+      const semesterValue = pick(row, 'semester')
+        || semesters.find((semester) => semester.id === student?.semesterId)?.code
+        || '';
+      if (!semesterValue) {
+        throw new Error('Registration imports need a semester code column unless the student exists in the local reference data.');
+      }
+      return {
+        roll_number: student?.rollNumber ?? studentValue,
+        course_code: course?.code ?? courseValue,
+        semester_code: semesterCode(semesterValue),
+        is_eligible: true,
+      };
+    });
+  } else {
+    throw new Error(
+      'The backend import endpoint currently supports students, courses, registrations, and rooms. This wizard does not yet support backend imports for departments or faculty.'
+    );
+  }
+
+  return [
+    headers.map(csvCell).join(','),
+    ...rows.map((row) => headers.map((header) => csvCell(row[header])).join(',')),
+  ].join('\n');
+}
 
 export function ImportWizard({
   isOpen,
@@ -88,6 +202,7 @@ export function ImportWizard({
     addFacultyBatch,
   } = useResourceStore();
   const user = useAuthStore((s) => s.user);
+  const dataMode = useAuthStore((s) => s.dataMode);
   const { recordActivity, ensureBaselineCaptured } = useActivityStore();
   const pushToast = useUiStore((s) => s.pushToast);
 
@@ -108,6 +223,8 @@ export function ImportWizard({
     skipped: number;
     timestamp: string;
     entity: ImportEntityType;
+    status?: string;
+    errors?: Array<Record<string, unknown>>;
   } | null>(null);
 
   const resetForEntity = (nextEntity: ImportEntityType) => {
@@ -219,24 +336,45 @@ export function ImportWizard({
   }, [validation, issueFilter]);
 
   const handleCommit = async () => {
-    if (!validation || validation.validRecords.length === 0) return;
+    if (
+      !validation ||
+      rawRows.length === 0 ||
+      (dataMode === 'development-seed' && validation.validRecords.length === 0)
+    ) return;
     setCommitError(null);
     setIsCommitting(true);
 
     try {
-      await apiClient.bulkImportEntity(entity, validation.validRecords);
+      let job: ImportJobResponse | null = null;
+      if (dataMode === 'live-api') {
+        const csv = buildBackendImportCsv(
+          entity,
+          rawRows,
+          columnMap,
+          departments,
+          semesters,
+          students,
+          courses
+        );
+        job = await apiClient.uploadImportFile(
+          entity,
+          new File([csv], `${entity}-import.csv`, { type: 'text/csv' })
+        );
+      } else {
+        await apiClient.bulkImportEntity(entity, validation.validRecords);
+      }
 
-      ensureBaselineCaptured({
-        studentCount: students.length,
-        courseCount: courses.length,
-        roomCount: rooms.length,
-        availableFacultyCount: faculty.filter((f) => f.available).length,
-      });
+      let committedCount = job?.imported_rows ?? validation.validRecords.length;
+      if (dataMode === 'development-seed') {
+        ensureBaselineCaptured({
+          studentCount: students.length,
+          courseCount: courses.length,
+          roomCount: rooms.length,
+          availableFacultyCount: faculty.filter((f) => f.available).length,
+        });
 
-      const now = Date.now();
-      let committedCount = validation.validRecords.length;
-
-      if (entity === 'departments') {
+        const now = Date.now();
+        if (entity === 'departments') {
         const mapped: Department[] = validation.validRecords.map((r, i) => ({
           id: `dept-imp-${now}-${i}`,
           code: String(r.code),
@@ -247,7 +385,7 @@ export function ImportWizard({
           status: (r.status as 'active' | 'archived') ?? 'active',
         }));
         addDepartmentsBatch(mapped);
-      } else if (entity === 'students') {
+        } else if (entity === 'students') {
         const mapped: Student[] = validation.validRecords.map((r, i) => ({
           id: `stu-imp-${now}-${i}`,
           rollNumber: String(r.rollNumber),
@@ -260,7 +398,7 @@ export function ImportWizard({
           status: (r.status as Student['status']) ?? 'active',
         }));
         addStudentsBatch(mapped);
-      } else if (entity === 'courses') {
+        } else if (entity === 'courses') {
         const mapped: Course[] = validation.validRecords.map((r, i) => ({
           id: `crs-imp-${now}-${i}`,
           code: String(r.code),
@@ -275,7 +413,7 @@ export function ImportWizard({
           requiresLab: r.examType === 'practical' || r.category === 'Lab',
         }));
         addCoursesBatch(mapped);
-      } else if (entity === 'registrations') {
+        } else if (entity === 'registrations') {
         const mapped: Registration[] = validation.validRecords.map((r, i) => ({
           id: `reg-imp-${now}-${i}`,
           studentId: String(r.studentId),
@@ -287,7 +425,7 @@ export function ImportWizard({
           createdAt: new Date().toISOString(),
         }));
         committedCount = addRegistrationsBatch(mapped, user?.name ?? 'Import Wizard');
-      } else if (entity === 'faculty') {
+        } else if (entity === 'faculty') {
         const mapped: Faculty[] = validation.validRecords.map((r, i) => ({
           id: `fac-imp-${now}-${i}`,
           employeeCode: String(r.employeeCode),
@@ -302,28 +440,39 @@ export function ImportWizard({
           leaveDates: [],
         }));
         addFacultyBatch(mapped);
+        }
       }
 
-      const skipped = validation.totalRows - committedCount;
-      recordActivity({
-        category: 'dataset-import',
-        title: `Imported ${committedCount} ${entity} record(s)`,
-        detail: `${skipped} skipped due to schema, reference, or duplicate checks`,
-        actor: user?.name,
-        targetRoute:
-          entity === 'faculty'
-            ? '/faculty'
-            : `/${entity}`,
-      });
+      const totalRows = job?.total_rows ?? validation.totalRows;
+      const skipped = totalRows - committedCount;
+      if (!job || job.status === 'COMPLETED') {
+        recordActivity({
+          category: 'dataset-import',
+          title: `Imported ${committedCount} ${entity} record(s)`,
+          detail: `${skipped} skipped due to schema, reference, or duplicate checks`,
+          actor: user?.name,
+          targetRoute:
+            entity === 'faculty'
+              ? '/faculty'
+              : `/${entity}`,
+        });
+      }
       pushToast({
-        title: `Imported ${committedCount} ${entity} record(s)`,
-        variant: 'success',
+        title: job && job.status !== 'COMPLETED'
+          ? `Backend rejected ${entity} import`
+          : `Imported ${committedCount} ${entity} record(s)`,
+        description: job && job.status !== 'COMPLETED'
+          ? `${job.errors_json.length} backend validation error(s) were recorded.`
+          : undefined,
+        variant: job && job.status !== 'COMPLETED' ? 'error' : 'success',
       });
       setSummary({
         committed: committedCount,
         skipped,
         timestamp: new Date().toLocaleTimeString(),
         entity,
+        status: job?.status,
+        errors: job?.errors_json,
       });
       setStep(9);
     } catch (err) {
@@ -762,19 +911,34 @@ export function ImportWizard({
                 <p className="text-[#0B2545]">
                   Target Entity: <span className="font-mono font-bold uppercase">{entity}</span>
                 </p>
-                <p className="text-[#2E8B57] font-semibold tabular-nums">
-                  Valid Records Ready to Commit: {validation.validRecords.length}
-                </p>
-                <p className="text-[#64748B] tabular-nums">
-                  Rejected / Skipped Rows (not committed):{' '}
-                  {validation.totalRows - validation.validRecords.length}
-                </p>
+                {dataMode === 'live-api' ? (
+                  <>
+                    <p className="text-[#0B2545] font-semibold tabular-nums">
+                      Rows to submit to backend: {rawRows.length}
+                    </p>
+                    <p className="text-[#64748B]">
+                      The backend validates and commits these rows transactionally. Preview checks use local reference data and do not determine the live import result.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[#2E8B57] font-semibold tabular-nums">
+                      Valid Records Ready to Commit: {validation.validRecords.length}
+                    </p>
+                    <p className="text-[#64748B] tabular-nums">
+                      Rejected / Skipped Rows (not committed):{' '}
+                      {validation.totalRows - validation.validRecords.length}
+                    </p>
+                  </>
+                )}
               </div>
               {validation.issues.length > 0 && (
                 <div className="flex items-start gap-2.5 p-3 border border-[#F28C28]/40 bg-[#F28C28]/5 rounded-md text-xs text-[#0B2545]">
                   <AlertTriangle className="w-4 h-4 text-[#F28C28] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    Only the {validation.validRecords.length} validated record(s) will be committed. Rejected rows remain excluded and can be exported from the error report.
+                    {dataMode === 'live-api'
+                      ? 'The backend validates the complete upload and rolls back all rows if any row is invalid.'
+                      : `Only the ${validation.validRecords.length} validated record(s) will be committed. Rejected rows remain excluded and can be exported from the error report.`}
                   </span>
                 </div>
               )}
@@ -785,10 +949,20 @@ export function ImportWizard({
           {/* Step 9: Summary */}
           {step === 9 && summary && (
             <div className="space-y-4">
-              <div className="p-5 border border-[#2E8B57]/40 bg-[#2E8B57]/5 rounded-md space-y-2">
-                <div className="flex items-center gap-2 text-[#2E8B57]">
-                  <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-                  <h3 className="text-sm font-semibold">Import Committed Successfully</h3>
+              <div className={`p-5 border rounded-md space-y-2 ${
+                summary.status === 'FAILED'
+                  ? 'border-[#C0392B]/40 bg-red-50'
+                  : 'border-[#2E8B57]/40 bg-[#2E8B57]/5'
+              }`}>
+                <div className={`flex items-center gap-2 ${
+                  summary.status === 'FAILED' ? 'text-[#C0392B]' : 'text-[#2E8B57]'
+                }`}>
+                  {summary.status === 'FAILED'
+                    ? <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+                    : <CheckCircle2 className="w-5 h-5" aria-hidden="true" />}
+                  <h3 className="text-sm font-semibold">
+                    {summary.status === 'FAILED' ? 'Backend Rejected Import' : 'Import Committed Successfully'}
+                  </h3>
                 </div>
                 <p className="text-xs text-[#0B2545] tabular-nums">
                   Committed <span className="font-bold">{summary.committed}</span>{' '}
@@ -796,6 +970,14 @@ export function ImportWizard({
                   <span className="font-bold">{summary.skipped}</span> invalid/duplicate row(s).
                 </p>
               </div>
+              {summary.errors && summary.errors.length > 0 && (
+                <div className="max-h-48 overflow-auto rounded border border-[#E2E8F0] bg-white p-3 text-xs">
+                  <p className="font-semibold text-[#0B2545] mb-2">Backend row errors</p>
+                  <pre className="whitespace-pre-wrap text-[#64748B]">
+                    {JSON.stringify(summary.errors, null, 2)}
+                  </pre>
+                </div>
+              )}
               {validation && validation.issues.length > 0 && (
                 <Button
                   type="button"
@@ -876,7 +1058,7 @@ export function ImportWizard({
               <Button
                 type="button"
                 variant="primary"
-                disabled={!validation || validation.validRecords.length === 0}
+                disabled={!validation || (dataMode === 'development-seed' && validation.validRecords.length === 0)}
                 onClick={() => setStep(8)}
               >
                 Proceed to Confirmation
@@ -887,10 +1069,12 @@ export function ImportWizard({
                 type="button"
                 variant="primary"
                 loading={isCommitting}
-                disabled={!validation || validation.validRecords.length === 0}
+                disabled={!validation || rawRows.length === 0 || (dataMode === 'development-seed' && validation.validRecords.length === 0)}
                 onClick={handleCommit}
               >
-                Commit {validation?.validRecords.length ?? 0} Valid Record(s)
+                {dataMode === 'live-api'
+                  ? `Submit ${rawRows.length} Row(s) to Backend`
+                  : `Commit ${validation?.validRecords.length ?? 0} Valid Record(s)`}
               </Button>
             )}
             {step === 9 && (

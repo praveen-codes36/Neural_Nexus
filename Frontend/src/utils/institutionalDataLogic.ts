@@ -217,6 +217,7 @@ export const IMPORT_ENTITY_FIELDS: Record<ImportEntityType, TargetFieldDef[]> = 
   registrations: [
     { key: 'student', label: 'Student (Roll Number or ID)', required: true, aliases: ['student', 'rollnumber', 'rollno', 'studentid', 'roll'] },
     { key: 'course', label: 'Course (Code or ID)', required: true, aliases: ['course', 'coursecode', 'courseid'] },
+    { key: 'semester', label: 'Semester Code (backend import)', required: false, aliases: ['semester', 'semesterid', 'sem'] },
     { key: 'registrationType', label: 'Registration Type', required: false, aliases: ['registrationtype', 'regtype', 'type'] },
     { key: 'verified', label: 'Verified (true/false)', required: false, aliases: ['verified'] },
   ],

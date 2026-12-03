@@ -1,5 +1,5 @@
 import { AlertTriangle, Building2, CheckCircle2, Clock, Users } from 'lucide-react';
-import type { EnrichedTimetableEvent } from '../../../utils/timetableLogic';
+import type { EnrichedTimetableEvent } from '../../utils/timetableLogic';
 
 interface TimetableCardProps {
   event: EnrichedTimetableEvent;

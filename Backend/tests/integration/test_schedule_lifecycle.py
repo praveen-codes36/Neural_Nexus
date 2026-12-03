@@ -8,7 +8,7 @@ from app.models.academic import Course, Department, Registration, Student
 from app.models.auth import User
 from app.models.policy import PolicyConfig
 from app.models.resource import ExamDay, ExamSlot, FacultyProfile, Room, TAProfile
-from app.models.schedule import ScheduleRun, ScheduleVersion, VersionStatus
+from app.models.schedule import ScheduleRun, ScheduleVersion, SeatAssignment, VersionStatus
 
 
 def _admin_headers(client: TestClient) -> dict[str, str]:
@@ -118,6 +118,13 @@ def test_publish_rechecks_schedule_independently_and_rejects_invalid(
     test_db_session.refresh(version)
     assert version.status == VersionStatus.DRAFT.value
     assert version.validation_status == "INVALID"
+    history = client.get(
+        f"/api/v1/schedule-versions/{version.id}/validations",
+        headers=headers,
+    )
+    assert history.status_code == 200
+    assert history.json()["total"] == 1
+    assert history.json()["items"][0]["status"] == "INVALID"
 
 
 def test_successful_solver_run_persists_assignments_and_passes_publish_gate(
@@ -160,7 +167,7 @@ def test_successful_solver_run_persists_assignments_and_passes_publish_gate(
         floor=0,
         rows=2,
         cols=2,
-        regular_capacity=4,
+        regular_capacity=3,
         is_accessible=True,
     )
     day = ExamDay(
@@ -170,6 +177,40 @@ def test_successful_solver_run_persists_assignments_and_passes_publish_gate(
     )
     test_db_session.add_all([course, student, room, day])
     test_db_session.flush()
+    room.seat_layout_json = [
+        {
+            "id": f"{room.id}-r1c1",
+            "row": 1,
+            "column": 1,
+            "label": "A1",
+            "accessible": True,
+            "usable": True,
+        },
+        {
+            "id": f"{room.id}-r1c2",
+            "row": 1,
+            "column": 2,
+            "label": "A2",
+            "accessible": False,
+            "usable": True,
+        },
+        {
+            "id": f"{room.id}-r2c1",
+            "row": 2,
+            "column": 1,
+            "label": "B1",
+            "accessible": False,
+            "usable": True,
+        },
+        {
+            "id": f"{room.id}-r2c2",
+            "row": 2,
+            "column": 2,
+            "label": "B2",
+            "accessible": False,
+            "usable": False,
+        },
+    ]
     test_db_session.add_all(
         [
             Registration(
@@ -224,10 +265,63 @@ def test_successful_solver_run_persists_assignments_and_passes_publish_gate(
 
     result = client.get(f"/api/v1/scheduling/jobs/{job_id}/result", headers=headers)
     assert result.status_code == 200
+    assert result.json()["scheduleVersionId"] > 0
+    assert result.json()["scheduleVersionStatus"] == "VALIDATED"
     assert result.json()["timetable"]["entries"][0]["courseId"] == str(course.id)
     assert result.json()["validationReport"]["status"] == "passed"
 
     version_id = int(result.json()["timetable"]["id"].removeprefix("tt-"))
+    original_room_layout = [dict(seat) for seat in room.seat_layout_json]
+    assigned_seat = test_db_session.scalars(
+        select(SeatAssignment).where(SeatAssignment.version_id == version_id)
+    ).one()
+    room.seat_layout_json = [
+        {**seat, "usable": False}
+        if (seat["row"] - 1, seat["column"] - 1) == (assigned_seat.seat_row, assigned_seat.seat_col)
+        else seat
+        for seat in room.seat_layout_json
+    ]
+    test_db_session.commit()
+    revalidation = client.post(
+        f"/api/v1/schedule-versions/{version_id}/validate",
+        headers=headers,
+    )
+    assert revalidation.status_code == 200
+    assert revalidation.json()["is_valid"] is True
+    room.seat_layout_json = original_room_layout
+    test_db_session.commit()
+
+    student_created = client.post(
+        "/api/v1/users",
+        headers=headers,
+        json={
+            "email": "portal-student@uni.edu",
+            "full_name": "Portal Student",
+            "password": "PortalStudent!123",
+            "role_name": "STUDENT",
+        },
+    )
+    assert student_created.status_code == 201
+    student_token = client.post(
+        "/api/v1/auth/login",
+        json={"email": "portal-student@uni.edu", "password": "PortalStudent!123"},
+    ).json()["access_token"]
+    student_headers = {"Authorization": "Bearer " + student_token}
+    assert (
+        client.get(
+            f"/api/v1/schedule-versions/{version_id}",
+            headers=student_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/v1/scheduling/jobs/{job_id}/result",
+            headers=student_headers,
+        ).status_code
+        == 403
+    )
+
     published = client.post(
         f"/api/v1/schedule-versions/{version_id}/publish",
         headers=headers,
@@ -235,6 +329,19 @@ def test_successful_solver_run_persists_assignments_and_passes_publish_gate(
     assert published.status_code == 200
     assert published.json()["status"] == VersionStatus.PUBLISHED.value
     assert published.json()["is_locked"] is True
+    history = client.get(
+        f"/api/v1/schedule-versions/{version_id}/validations",
+        headers=headers,
+    )
+    assert history.status_code == 200
+    assert history.json()["total"] >= 2
+    assert history.json()["items"][0]["status"] == "VALID"
+    latest = client.get(
+        f"/api/v1/schedule-versions/{version_id}/validation",
+        headers=headers,
+    )
+    assert latest.status_code == 200
+    assert latest.json() == history.json()["items"][0]["report"]
 
     what_if = client.post(
         f"/api/v1/schedule-versions/{version_id}/what-if",
