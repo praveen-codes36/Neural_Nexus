@@ -145,13 +145,16 @@ def run_complete_system(
     comparison: dict[str, object] | None = None
 
     # Targeted non-relaxing optimization pass: improve fairness/same-day spread if headroom exists
+    total_ta_duties = len(baseline_allocation.ta_roster)
+    num_tas = len(resolved_problem.staffing.teaching_assistant_ids)
+    min_achievable_ta_diff = 0 if (num_tas == 0 or total_ta_duties % num_tas == 0) else 1
     if (
         enable_targeted_refinement
         and timetable.is_successful
         and baseline_allocation.is_successful
         and (
             baseline_metrics.faculty_same_day_multi_duty_count > 0
-            or baseline_metrics.ta_workload_difference > 0
+            or baseline_metrics.ta_workload_difference > min_achievable_ta_diff
         )
     ):
         refined_cfg = AllocationConfig(

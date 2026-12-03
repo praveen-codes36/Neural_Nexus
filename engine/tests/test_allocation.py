@@ -635,13 +635,16 @@ def test_real_v4_end_to_end_allocation() -> None:
         pytest.skip("V4 institutional SQLite database not present.")
 
     problem = build_optimization_problem()
-    timetable = generate_exam_timetable(problem, SolverConfig(max_time_seconds=30.0))
+    timetable = generate_exam_timetable(
+        problem,
+        SolverConfig(max_time_seconds=12.0, num_search_workers=1, random_seed=42),
+    )
     assert timetable.is_successful is True
 
     result = allocate_resources(
         problem,
         timetable,
-        AllocationConfig(max_time_seconds=30.0),
+        AllocationConfig(max_time_seconds=20.0, num_search_workers=4, random_seed=42),
     )
     assert result.is_successful is True
     assert result.validation.is_valid is True

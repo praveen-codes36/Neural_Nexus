@@ -199,6 +199,8 @@ def _build_base_model(
     min_gap_threshold: int,
     slot_student_limits: dict[str, int] | None = None,
     exam_student_counts: dict[str, int] | None = None,
+    exam_departments: dict[str, str] | None = None,
+    min_slot_departments: int = 0,
 ) -> tuple[cp_model.CpModel, dict[tuple[str, str], cp_model.IntVar]]:
     """Construct base CP-SAT model enforcing hard constraints + optional gap >= threshold."""
     model = cp_model.CpModel()
@@ -243,6 +245,29 @@ def _build_base_model(
                 model.Add(
                     sum(exam_student_counts[eid] * x[(eid, sid)] for eid in slot_eids) <= limit
                 )
+
+    if min_slot_departments >= 2 and exam_departments:
+        slot_dept_exams: dict[str, dict[str, list[str]]] = {}
+        for eid in exam_ids:
+            dept = exam_departments.get(eid)
+            if dept is None:
+                continue
+            for sid in eligible_by_exam[eid]:
+                slot_dept_exams.setdefault(sid, {}).setdefault(dept, []).append(eid)
+        for sid, dept_map in slot_dept_exams.items():
+            if len(dept_map) < min_slot_departments:
+                continue
+            slot_active = model.NewBoolVar(f"slot_act_{sid}")
+            all_slot_vars = [x[(eid, sid)] for eids in dept_map.values() for eid in eids]
+            model.Add(sum(all_slot_vars) <= len(all_slot_vars) * slot_active)
+            model.Add(sum(all_slot_vars) >= slot_active)
+            dept_flags = []
+            for dept, d_eids in sorted(dept_map.items()):
+                df = model.NewBoolVar(f"sdept_{sid}_{dept}")
+                model.Add(sum(x[(eid, sid)] for eid in d_eids) <= len(d_eids) * df)
+                model.Add(sum(x[(eid, sid)] for eid in d_eids) >= df)
+                dept_flags.append(df)
+            model.Add(sum(dept_flags) >= min_slot_departments * slot_active)
 
     return model, x
 
@@ -367,6 +392,24 @@ def generate_exam_timetable(
     )
     active_slot_limits = raw_slot_limits if use_slot_limits else None
 
+    exam_departments = dict(prepared_problem.conflicts.exam_to_departments)
+    min_depts_policy = prepared_problem.seating.min_departments_per_regular_room
+    slot_elig_depts: dict[str, set[str]] = {sid: set() for sid in slot_order_ids}
+    for eid in exam_ids:
+        d = exam_departments.get(eid)
+        if d:
+            for sid in eligible_by_exam[eid]:
+                slot_elig_depts[sid].add(d)
+    min_slot_depts = (
+        min_depts_policy
+        if (
+            min_depts_policy >= 2
+            and len(exam_ids) >= min_depts_policy * max(1, len(slot_order_ids))
+            and all(len(slot_elig_depts[sid]) >= min_depts_policy for sid in slot_order_ids)
+        )
+        else 0
+    )
+
     def _remaining_time() -> float:
         return config.max_time_seconds - (time.perf_counter() - start_clock)
 
@@ -423,13 +466,13 @@ def generate_exam_timetable(
         candidate_gaps = sorted(
             {g for g in pair_gaps.values() if 0 < g <= upper_bound}
         )
-        stage1_budget = min(max(0.05, config.max_time_seconds * 0.4), _remaining_time() * 0.5)
+        stage1_budget = min(max(0.05, config.max_time_seconds * 0.55), _remaining_time() * 0.65)
         stage1_start = time.perf_counter()
         lo, hi = 0, len(candidate_gaps) - 1
         while lo <= hi and (time.perf_counter() - stage1_start) < stage1_budget:
             mid = (lo + hi) // 2
             cand_g = candidate_gaps[mid]
-            probe_limit = max(0.05, min(1.0, stage1_budget - (time.perf_counter() - stage1_start)))
+            probe_limit = max(0.05, min(2.0, stage1_budget - (time.perf_counter() - stage1_start)))
             probe_model, probe_x = _build_base_model(
                 exam_ids=exam_ids,
                 eligible_by_exam=eligible_by_exam,
@@ -469,6 +512,8 @@ def generate_exam_timetable(
             min_gap_threshold=best_min_gap,
             slot_student_limits=active_slot_limits,
             exam_student_counts=exam_student_counts,
+            exam_departments=exam_departments,
+            min_slot_departments=min_slot_depts,
         )
         for eid, chosen_sid in best_assignment.items():
             for sid in eligible_by_exam[eid]:
@@ -514,6 +559,8 @@ def generate_exam_timetable(
         min_gap_threshold=best_min_gap,
         slot_student_limits=active_slot_limits,
         exam_student_counts=exam_student_counts,
+        exam_departments=exam_departments,
+        min_slot_departments=min_slot_depts,
     )
 
     if best_assignment is not None:
