@@ -6,21 +6,21 @@ All relationships below were empirically verified against the extracted V4 CSV f
 
 ## 1. Entities & Primary Keys
 
-| Entity (Table) | Rows | Confirmed Natural / Primary Key | Alternative Unique Columns in V4 | Non-Unique `*_id` Columns |
+| Entity (Table) | Rows | Confirmed Natural / Primary Key | Accidentally Unique Columns in V4 (Not PKs) | Non-Unique `*_id` Columns |
 |---|---:|---|---|---|
-| `departments` | 8 | `department` | `student_count` (accidental in V4) | — |
-| `cohorts` | 32 | `(department, semester)` | `(department, student_count)` (accidental in V4) | — |
+| `departments` | 8 | `department` | `student_count` | — |
+| `cohorts` | 32 | `(department, semester)` | `(department, student_count)` | — |
 | `students` | 600 | `student_id` | — | — |
 | `subjects` | 161 | `exam_id` | `subject_name` | — |
 | `registrations` | 3,016 | `(student_id, exam_id)` | — | `student_id`, `exam_id` |
 | `personnel` | 63 | `person_id` | — | — |
 | `personnel_availability` | 1,260 | `(person_id, slot_id)` | — | `person_id`, `slot_id` |
-| `personnel_unavailability` | 46 | `(person_id, start_date, end_date, scope)` *(natural key)* | `(person_id, end_date)` (accidental in V4) | `person_id` |
-| `rooms` | 7 | `room_id` | `exam_capacity`, `(rows, columns)` (accidental in V4) | — |
-| `seats` | 250 | `(room_id, seat_id)` | `(room_id, row, column)` | `room_id`, `seat_id` |
+| `personnel_unavailability` | 46 | `(person_id, start_date, end_date, scope)` *(natural key)* | `(person_id, end_date)` | `person_id` |
+| `rooms` | 7 | `room_id` | `exam_capacity`, `(rows, columns)` | — |
+| `seats` | 250 | `(room_id, seat_id)` *(or `(room_id, row, column)`)* | — | `room_id`, `seat_id` |
 | `room_availability` | 140 | `(room_id, slot_id)` | — | `room_id`, `slot_id` |
 | `exam_days` | 14 | `date` | — | — |
-| `slots` | 20 | `slot_id` | `(date, start_time)`, `(date, end_time)` | — |
+| `slots` | 20 | `slot_id` *(natural alt: `(date, start_time)`)* | — | — |
 | `policy` | 16 | `parameter` | — | — |
 
 ---
@@ -59,7 +59,7 @@ All relationships below were empirically verified against the extracted V4 CSV f
 
 1. **`personnel_unavailability.(start_date, end_date)` → `exam_days.date` (Confirmed Date-Window Bound):**
    - All `start_date` and `end_date` values across the `46` rows exist in `exam_days.date` (`2027-01-11`..`2027-01-24`), including weekend non-exam dates (`is_exam_day = 0`).
-   - Verified empirically that expanding `personnel_unavailability` intervals across `slots.csv` (`morning`: `< 12:00`, `afternoon`: `>= 12:00`, `full_day`: all slots on dates in `[start_date, end_date]`) reproduces the exact `138` unavailable `(person_id, slot_id)` entries in `personnel_availability.csv` (`0` mismatches).
+   - `personnel_availability.csv` remains the **authoritative** slot-level matrix for the supplied examination window. `personnel_unavailability.csv` serves as an **independent consistency check** (expanding its intervals across `slots.csv` matches the `138` unavailable `(person_id, slot_id)` entries in `personnel_availability.csv` with `0` discrepancies), rather than an automatic replacement.
 2. **`policy.csv` (Standalone Configuration Table):**
    - No foreign-key column links `policy.csv` to other tables, though its values govern `exam_days.csv`, `slots.csv`, `personnel.regular_quota`, `personnel.reserve_quota`, `rooms.required_tas`, and `rooms.accessible`.
 3. **Derived / Denormalized Aggregates (Not True Source-of-Truth Keys):**
@@ -77,8 +77,8 @@ erDiagram
     DEPARTMENTS ||--o{ STUDENTS : "enrolls"
     DEPARTMENTS ||--o{ SUBJECTS : "offers"
     DEPARTMENTS ||--o{ PERSONNEL : "employs"
-    COHORTS ||--o{ STUDENTS : "groups"
-    COHORTS ||--o{ SUBJECTS : "takes"
+    COHORTS ||--o{ STUDENTS : "groups (department, semester)"
+    COHORTS ||--o{ SUBJECTS : "takes (department, semester)"
     STUDENTS ||--o{ REGISTRATIONS : "registers"
     SUBJECTS ||--o{ REGISTRATIONS : "examined_in"
     PERSONNEL ||--o{ PERSONNEL_AVAILABILITY : "has_slot_status"
@@ -100,14 +100,14 @@ erDiagram
     }
     STUDENTS {
         string student_id PK
-        string department FK
-        int semester FK
+        string department FK "Composite FK -> cohorts(department, semester) & FK -> departments(department)"
+        int semester FK "Composite FK -> cohorts(department, semester)"
         int requires_ground_floor
     }
     SUBJECTS {
         string exam_id PK
-        string department FK
-        int semester FK
+        string department FK "Composite FK -> cohorts(department, semester) & FK -> departments(department)"
+        int semester FK "Composite FK -> cohorts(department, semester)"
         string subject_name
         int duration_minutes
     }
@@ -129,10 +129,10 @@ erDiagram
         int available
     }
     PERSONNEL_UNAVAILABILITY {
-        string person_id FK
-        date start_date
-        date end_date
-        string scope
+        string person_id PK,FK "Composite natural key + FK -> personnel(person_id)"
+        date start_date PK "Composite natural key"
+        date end_date PK "Composite natural key"
+        string scope PK "Composite natural key"
     }
     ROOMS {
         string room_id PK

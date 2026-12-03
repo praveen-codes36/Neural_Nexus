@@ -1701,17 +1701,15 @@
         [
           "department",
           "semester"
-        ],
-        [
-          "department",
-          "student_count"
         ]
       ],
       "candidate_keys": [
         [
           "department",
           "semester"
-        ],
+        ]
+      ],
+      "accidental_unique_combinations": [
         [
           "department",
           "student_count"
@@ -1723,14 +1721,15 @@
       "table_name": "departments",
       "row_count": 8,
       "single_column_keys": [
-        "department",
-        "student_count"
+        "department"
       ],
       "composite_keys": [],
       "candidate_keys": [
         [
           "department"
-        ],
+        ]
+      ],
+      "accidental_unique_combinations": [
         [
           "student_count"
         ]
@@ -1749,6 +1748,7 @@
           "date"
         ]
       ],
+      "accidental_unique_combinations": [],
       "non_unique_id_columns": []
     },
     "personnel": {
@@ -1763,6 +1763,7 @@
           "person_id"
         ]
       ],
+      "accidental_unique_combinations": [],
       "non_unique_id_columns": []
     },
     "personnel_availability": {
@@ -1781,6 +1782,7 @@
           "slot_id"
         ]
       ],
+      "accidental_unique_combinations": [],
       "non_unique_id_columns": [
         "person_id",
         "slot_id"
@@ -1802,6 +1804,7 @@
           "end_date"
         ]
       ],
+      "accidental_unique_combinations": [],
       "non_unique_id_columns": [
         "person_id"
       ]
@@ -1818,6 +1821,7 @@
           "parameter"
         ]
       ],
+      "accidental_unique_combinations": [],
       "non_unique_id_columns": []
     },
     "registrations": {
@@ -1836,6 +1840,7 @@
           "exam_id"
         ]
       ],
+      "accidental_unique_combinations": [],
       "non_unique_id_columns": [
         "student_id",
         "exam_id"
@@ -1857,6 +1862,7 @@
           "slot_id"
         ]
       ],
+      "accidental_unique_combinations": [],
       "non_unique_id_columns": [
         "room_id",
         "slot_id"
@@ -1866,19 +1872,15 @@
       "table_name": "rooms",
       "row_count": 7,
       "single_column_keys": [
-        "room_id",
-        "exam_capacity"
+        "room_id"
       ],
-      "composite_keys": [
-        [
-          "rows",
-          "columns"
-        ]
-      ],
+      "composite_keys": [],
       "candidate_keys": [
         [
           "room_id"
-        ],
+        ]
+      ],
+      "accidental_unique_combinations": [
         [
           "exam_capacity"
         ],
@@ -1915,6 +1917,7 @@
           "column"
         ]
       ],
+      "accidental_unique_combinations": [],
       "non_unique_id_columns": [
         "room_id",
         "seat_id"
@@ -1949,6 +1952,7 @@
           "end_time"
         ]
       ],
+      "accidental_unique_combinations": [],
       "non_unique_id_columns": []
     },
     "students": {
@@ -1963,20 +1967,22 @@
           "student_id"
         ]
       ],
+      "accidental_unique_combinations": [],
       "non_unique_id_columns": []
     },
     "subjects": {
       "table_name": "subjects",
       "row_count": 161,
       "single_column_keys": [
-        "exam_id",
-        "subject_name"
+        "exam_id"
       ],
       "composite_keys": [],
       "candidate_keys": [
         [
           "exam_id"
-        ],
+        ]
+      ],
+      "accidental_unique_combinations": [
         [
           "subject_name"
         ]

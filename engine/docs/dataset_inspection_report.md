@@ -60,10 +60,10 @@ Overall, the V4 dataset is **structurally clean and referentially sound**:
    - `23` `Teaching Assistant` rows have blank `regular_quota` (`36.51%` of rows), causing pandas to parse the column as `float64` (`1.0`, `3.0`, `4.0`, `NaN`). Phase 2 preprocessing must use nullable integer handling or designation-aware validation rather than casting directly to `int64`.
 2. **`[WARNING]` Non-Globally-Unique `seat_id` (`seats.csv`):**
    - `seat_id` has only `60` distinct values (`1-1`..`6-10`) across `250` rows. Always key seats by `(room_id, seat_id)` or `(room_id, row, column)`.
-3. **`[WARNING]` Overlapping / Nested Intervals & Weekend Dates (`personnel_unavailability.csv`):**
+3. **`[WARNING]` Overlapping / Nested Intervals, Weekend Dates & Availability Authority (`personnel_unavailability.csv` vs `personnel_availability.csv`):**
    - `TA08` (`2027-01-20..24` & `2027-01-22..23`) and `TA19` (`2027-01-22..24` & `2027-01-22..22`) contain nested intervals.
    - Multiple rows span or fall exclusively on inactive weekend dates (`2027-01-16`, `2027-01-17`, `2027-01-23`, `2027-01-24`).
-   - If the exam calendar window changes in the application, `personnel_availability.csv` must be regenerated cleanly from `personnel_unavailability.csv` + `slots.csv` (with union semantics).
+   - `personnel_availability.csv` **remains authoritative** for the supplied examination window; `personnel_unavailability.csv` must be used only as an **independent consistency check** rather than an automatic replacement (only explicit examination-window changes trigger rebuilding slots and availability matrices).
 4. **`[WARNING]` Derived / Denormalized Columns (`departments.student_count`, `cohorts.student_count`, `rooms.required_tas`):**
    - `student_count` in `departments.csv` and `cohorts.csv` duplicates `students.csv` counts.
    - `rooms.required_tas` equals `ceil(exam_capacity / 20)` for regular rooms and `0` for `SICK`, encoding V4 `policy.csv` defaults directly inside `rooms.csv`. Future phases must recompute TA requirements dynamically from active policy settings if `ta_students_per_assistant` changes.
@@ -76,7 +76,7 @@ Overall, the V4 dataset is **structurally clean and referentially sound**:
 1. **`[INFO]` Zero Duplicate Rows:** `0` full-row duplicates and `0` primary-key duplicates across all `14` tables.
 2. **`[INFO]` 100% Referential Integrity:** All `15` tested foreign-key relationships passed with `0` invalid references (`engine/docs/dataset_profile.json`).
 3. **`[INFO]` Exact Cohort-Course Registrations:** `registrations.csv` (`3,016` rows) matches `students ⋈ subjects` on `(department, semester)` with `0` cross-cohort registrations (`0` electives/backlogs).
-4. **`[INFO]` Availability Matrix Consistency:** Expanding `personnel_unavailability.csv` against `slots.csv` matches `personnel_availability.csv` (`available == 0`) on all `138` unavailable slots with `0` discrepancies.
+4. **`[INFO]` Availability Matrix Authority & Consistency Check:** `personnel_availability.csv` is authoritative for the supplied window; independently expanding `personnel_unavailability.csv` against `slots.csv` matches all `138` unavailable slots in `personnel_availability.csv` with `0` discrepancies.
 5. **`[INFO]` Ground-Floor Accessibility Capacity:** `35` students and `5` personnel (`2` faculty: `F015`, `F035`; `3` TAs: `TA14`, `TA17`, `TA21`) require `floor == 0`; accessible regular capacity is `120` seats per slot (`R101`, `R102`, `R103`).
 
 ---

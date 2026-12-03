@@ -201,11 +201,16 @@ def test_candidate_primary_key_detection(sample_dataset_dir: Path) -> None:
     assert ["room_id", "row", "column"] in keys["composite_keys"]
     assert "seat_id" in keys["non_unique_id_columns"]
 
-    # Columns with nulls must not be treated as candidate keys.
+    # Columns with nulls or measure/label columns must not be treated as candidate PKs.
     personnel_df = load_csv(sample_dataset_dir / "personnel.csv")
     p_keys = identify_candidate_primary_keys(personnel_df, table_name="personnel")
     assert "person_id" in p_keys["single_column_keys"]
     assert "regular_quota" not in p_keys["single_column_keys"]
+
+    dept_df = load_csv(sample_dataset_dir / "departments.csv")
+    d_keys = identify_candidate_primary_keys(dept_df, table_name="departments")
+    assert d_keys["single_column_keys"] == ["department"]
+    assert ["student_count"] in d_keys["accidental_unique_combinations"]
 
 
 def test_foreign_key_inspection() -> None:

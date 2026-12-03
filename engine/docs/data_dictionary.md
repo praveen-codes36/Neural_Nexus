@@ -11,7 +11,7 @@
 - **Purpose:** Master list of academic departments and total enrolled student counts.
 - **Row count:** `8`
 - **Column count:** `2`
-- **Candidate primary key:** `department` (note: `student_count` is also accidentally unique across the 8 V4 departments, but is a numeric aggregate rather than a key)
+- **Candidate primary key:** `department` (note: `student_count` is accidentally unique across the 8 V4 departments, but is a numeric aggregate and must not be used as a primary key)
 - **Foreign keys:** None
 - **Null counts:** `0` across all columns
 - **Duplicate rows:** `0`
@@ -29,7 +29,7 @@
 - **Purpose:** Department-by-semester student cohort breakdown and cohort headcounts.
 - **Row count:** `32` (`8` departments × `4` odd semesters)
 - **Column count:** `3`
-- **Candidate primary key:** `(department, semester)` (note: `(department, student_count)` is accidentally unique in V4 due to distinct counts per cohort within each department)
+- **Candidate primary key:** `(department, semester)` (note: `(department, student_count)` is accidentally unique in V4, but `student_count` is a numeric aggregate and must not be relied on as a primary key)
 - **Foreign keys:** `department -> departments.department`
 - **Null counts:** `0` across all columns
 - **Duplicate rows:** `0`
@@ -68,7 +68,7 @@
 - **Purpose:** Core compulsory courses requiring examination scheduling.
 - **Row count:** `161`
 - **Column count:** `5`
-- **Candidate primary key:** `exam_id` (`subject_name` is also unique across the 161 rows)
+- **Candidate primary key:** `exam_id` (note: `subject_name` is also unique across the 161 V4 placeholder rows, but is a descriptive label and must not be relied on as a primary key)
 - **Foreign keys:** `department -> departments.department`; `(department, semester) -> cohorts.(department, semester)`
 - **Null counts:** `0` across all columns
 - **Duplicate rows:** `0`
@@ -142,15 +142,15 @@
 | `slot_id` | `object` | `string` | 0 | 20 | `T01`..`T20` | Exam slot ID. |
 | `available` | `int64` | `boolean_flag` | 0 | 2 | `1`, `0` | `1` if available for duty in the slot (`1,122` rows), `0` if unavailable (`138` rows). |
 
-- **Observations:** Complete `63 × 20` matrix. The `138` unavailable `(person_id, slot_id)` pairs match the intervals in `personnel_unavailability.csv` with `100%` precision (`0` discrepancies).
+- **Observations:** Complete `63 × 20` matrix and the **authoritative** personnel availability source for the supplied examination window. Its `138` unavailable `(person_id, slot_id)` pairs independently match `personnel_unavailability.csv` with `100%` precision (`0` discrepancies).
 
 ---
 
 ## 8. `personnel_unavailability.csv`
-- **Purpose:** Date-range and session-scope unavailability declarations for personnel.
+- **Purpose:** Date-range and session-scope unavailability declarations for personnel (used as an independent consistency check against `personnel_availability.csv` for the supplied window).
 - **Row count:** `46` (covering `42` distinct `person_id` values)
 - **Column count:** `4`
-- **Candidate primary key:** `(person_id, end_date)` in V4 data (more generally `(person_id, start_date, end_date, scope)` should be treated as the natural key or surrogate row ID should be assigned because one person can have multiple overlapping intervals)
+- **Candidate primary key:** `(person_id, start_date, end_date, scope)` *(natural composite key; `(person_id, end_date)` is only accidentally unique in V4 and must not be used as a primary key)*
 - **Foreign keys:** `person_id -> personnel.person_id` (dates `start_date`, `end_date` fall within `exam_days.date`)
 - **Null counts:** `0` across all columns
 - **Duplicate rows:** `0`
@@ -173,7 +173,7 @@
 - **Purpose:** Classroom and sick-room physical inventory, layout dimensions, accessibility, and TA staffing requirement.
 - **Row count:** `7` (`6` regular classrooms + `1` sick room)
 - **Column count:** `9`
-- **Candidate primary key:** `room_id` (`exam_capacity` and `(rows, columns)` are also incidentally unique across these 7 rooms, but are physical dimensions rather than keys)
+- **Candidate primary key:** `room_id` (note: `exam_capacity` and `(rows, columns)` are accidentally unique across these 7 V4 rooms, but are physical attributes and must not be used as primary keys)
 - **Foreign keys:** None
 - **Null counts:** `0` across all columns
 - **Duplicate rows:** `0`
