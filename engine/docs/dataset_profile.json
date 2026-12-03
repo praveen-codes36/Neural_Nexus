@@ -1,0 +1,2336 @@
+{
+  "dataset_version": "v4",
+  "dataset_dir": "engine\\data\\raw\\v4",
+  "file_inventory": [
+    {
+      "filename": "cohorts.csv",
+      "file_type": "csv",
+      "size_bytes": 330
+    },
+    {
+      "filename": "departments.csv",
+      "file_type": "csv",
+      "size_bytes": 85
+    },
+    {
+      "filename": "exam_days.csv",
+      "file_type": "csv",
+      "size_bytes": 214
+    },
+    {
+      "filename": "personnel.csv",
+      "file_type": "csv",
+      "size_bytes": 2146
+    },
+    {
+      "filename": "personnel_availability.csv",
+      "file_type": "csv",
+      "size_bytes": 15149
+    },
+    {
+      "filename": "personnel_unavailability.csv",
+      "file_type": "csv",
+      "size_bytes": 1742
+    },
+    {
+      "filename": "policy.csv",
+      "file_type": "csv",
+      "size_bytes": 477
+    },
+    {
+      "filename": "README.txt",
+      "file_type": "txt",
+      "size_bytes": 1427
+    },
+    {
+      "filename": "registrations.csv",
+      "file_type": "csv",
+      "size_bytes": 47286
+    },
+    {
+      "filename": "room_availability.csv",
+      "file_type": "csv",
+      "size_bytes": 1707
+    },
+    {
+      "filename": "rooms.csv",
+      "file_type": "csv",
+      "size_bytes": 349
+    },
+    {
+      "filename": "seats.csv",
+      "file_type": "csv",
+      "size_bytes": 3540
+    },
+    {
+      "filename": "slots.csv",
+      "file_type": "csv",
+      "size_bytes": 594
+    },
+    {
+      "filename": "students.csv",
+      "file_type": "csv",
+      "size_bytes": 10042
+    },
+    {
+      "filename": "subjects.csv",
+      "file_type": "csv",
+      "size_bytes": 7269
+    }
+  ],
+  "row_counts": {
+    "cohorts": 32,
+    "departments": 8,
+    "exam_days": 14,
+    "personnel": 63,
+    "personnel_availability": 1260,
+    "personnel_unavailability": 46,
+    "policy": 16,
+    "registrations": 3016,
+    "room_availability": 140,
+    "rooms": 7,
+    "seats": 250,
+    "slots": 20,
+    "students": 600,
+    "subjects": 161
+  },
+  "schemas": {
+    "cohorts": {
+      "table_name": "cohorts",
+      "row_count": 32,
+      "column_count": 3,
+      "column_names": [
+        "department",
+        "semester",
+        "student_count"
+      ],
+      "columns": [
+        {
+          "name": "department",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 32,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 8,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "ME",
+            "CSE",
+            "ECE",
+            "EE",
+            "CE"
+          ]
+        },
+        {
+          "name": "semester",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 32,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 4,
+          "is_unique_non_null": false,
+          "representative_values": [
+            1,
+            3,
+            5,
+            7
+          ],
+          "min": 1,
+          "max": 7
+        },
+        {
+          "name": "student_count",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 32,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 20,
+          "is_unique_non_null": false,
+          "representative_values": [
+            24,
+            21,
+            18,
+            20,
+            32
+          ],
+          "min": 9,
+          "max": 32
+        }
+      ]
+    },
+    "departments": {
+      "table_name": "departments",
+      "row_count": 8,
+      "column_count": 2,
+      "column_names": [
+        "department",
+        "student_count"
+      ],
+      "columns": [
+        {
+          "name": "department",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 8,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 8,
+          "is_unique_non_null": true,
+          "representative_values": [
+            "ME",
+            "CSE",
+            "ECE",
+            "EE",
+            "CE"
+          ]
+        },
+        {
+          "name": "student_count",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 8,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 8,
+          "is_unique_non_null": true,
+          "representative_values": [
+            83,
+            113,
+            81,
+            75,
+            70
+          ],
+          "min": 42,
+          "max": 113
+        }
+      ]
+    },
+    "exam_days": {
+      "table_name": "exam_days",
+      "row_count": 14,
+      "column_count": 2,
+      "column_names": [
+        "date",
+        "is_exam_day"
+      ],
+      "columns": [
+        {
+          "name": "date",
+          "pandas_dtype": "object",
+          "inferred_kind": "date",
+          "is_binary_flag": false,
+          "non_null_count": 14,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 14,
+          "is_unique_non_null": true,
+          "representative_values": [
+            "2027-01-11",
+            "2027-01-12",
+            "2027-01-13",
+            "2027-01-14",
+            "2027-01-15"
+          ]
+        },
+        {
+          "name": "is_exam_day",
+          "pandas_dtype": "int64",
+          "inferred_kind": "boolean_flag",
+          "is_binary_flag": true,
+          "non_null_count": 14,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 2,
+          "is_unique_non_null": false,
+          "representative_values": [
+            1,
+            0
+          ],
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    "personnel": {
+      "table_name": "personnel",
+      "row_count": 63,
+      "column_count": 6,
+      "column_names": [
+        "person_id",
+        "designation",
+        "department",
+        "requires_ground_floor",
+        "regular_quota",
+        "reserve_quota"
+      ],
+      "columns": [
+        {
+          "name": "person_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 63,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 63,
+          "is_unique_non_null": true,
+          "representative_values": [
+            "F001",
+            "F002",
+            "F003",
+            "F004",
+            "F005"
+          ]
+        },
+        {
+          "name": "designation",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 63,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 4,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "Professor",
+            "Associate Professor",
+            "Assistant Professor",
+            "Teaching Assistant"
+          ]
+        },
+        {
+          "name": "department",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 63,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 8,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "IT",
+            "EE",
+            "ECE",
+            "CSE",
+            "CH"
+          ]
+        },
+        {
+          "name": "requires_ground_floor",
+          "pandas_dtype": "int64",
+          "inferred_kind": "boolean_flag",
+          "is_binary_flag": true,
+          "non_null_count": 63,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 2,
+          "is_unique_non_null": false,
+          "representative_values": [
+            0,
+            1
+          ],
+          "min": 0,
+          "max": 1
+        },
+        {
+          "name": "regular_quota",
+          "pandas_dtype": "float64",
+          "inferred_kind": "integer_with_nulls",
+          "is_binary_flag": false,
+          "non_null_count": 40,
+          "null_count": 23,
+          "null_percentage": 36.5079,
+          "unique_count": 3,
+          "is_unique_non_null": false,
+          "representative_values": [
+            1.0,
+            3.0,
+            4.0
+          ],
+          "min": 1.0,
+          "max": 4.0
+        },
+        {
+          "name": "reserve_quota",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 63,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 3,
+          "is_unique_non_null": false,
+          "representative_values": [
+            0,
+            1,
+            2
+          ],
+          "min": 0,
+          "max": 2
+        }
+      ]
+    },
+    "personnel_availability": {
+      "table_name": "personnel_availability",
+      "row_count": 1260,
+      "column_count": 3,
+      "column_names": [
+        "person_id",
+        "slot_id",
+        "available"
+      ],
+      "columns": [
+        {
+          "name": "person_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 1260,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 63,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "F001",
+            "F002",
+            "F003",
+            "F004",
+            "F005"
+          ]
+        },
+        {
+          "name": "slot_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 1260,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 20,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "T01",
+            "T02",
+            "T03",
+            "T04",
+            "T05"
+          ]
+        },
+        {
+          "name": "available",
+          "pandas_dtype": "int64",
+          "inferred_kind": "boolean_flag",
+          "is_binary_flag": true,
+          "non_null_count": 1260,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 2,
+          "is_unique_non_null": false,
+          "representative_values": [
+            1,
+            0
+          ],
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    "personnel_unavailability": {
+      "table_name": "personnel_unavailability",
+      "row_count": 46,
+      "column_count": 4,
+      "column_names": [
+        "person_id",
+        "start_date",
+        "end_date",
+        "scope"
+      ],
+      "columns": [
+        {
+          "name": "person_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 46,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 42,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "F003",
+            "F004",
+            "F006",
+            "F007",
+            "F008"
+          ]
+        },
+        {
+          "name": "start_date",
+          "pandas_dtype": "object",
+          "inferred_kind": "date",
+          "is_binary_flag": false,
+          "non_null_count": 46,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 12,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "2027-01-22",
+            "2027-01-16",
+            "2027-01-21",
+            "2027-01-14",
+            "2027-01-11"
+          ]
+        },
+        {
+          "name": "end_date",
+          "pandas_dtype": "object",
+          "inferred_kind": "date",
+          "is_binary_flag": false,
+          "non_null_count": 46,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 13,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "2027-01-22",
+            "2027-01-17",
+            "2027-01-24",
+            "2027-01-16",
+            "2027-01-11"
+          ]
+        },
+        {
+          "name": "scope",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 46,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 2,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "full_day",
+            "afternoon"
+          ]
+        }
+      ]
+    },
+    "policy": {
+      "table_name": "policy",
+      "row_count": 16,
+      "column_count": 2,
+      "column_names": [
+        "parameter",
+        "value"
+      ],
+      "columns": [
+        {
+          "name": "parameter",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 16,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 16,
+          "is_unique_non_null": true,
+          "representative_values": [
+            "exam_start_date",
+            "exam_calendar_days",
+            "allowed_weekdays",
+            "slots_per_day",
+            "faculty_per_regular_room"
+          ]
+        },
+        {
+          "name": "value",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 16,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 10,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "2027-01-11",
+            "14",
+            "Monday-Friday",
+            "2",
+            "1"
+          ]
+        }
+      ]
+    },
+    "registrations": {
+      "table_name": "registrations",
+      "row_count": 3016,
+      "column_count": 2,
+      "column_names": [
+        "student_id",
+        "exam_id"
+      ],
+      "columns": [
+        {
+          "name": "student_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 3016,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 600,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "ME1-001",
+            "ME1-002",
+            "ME1-003",
+            "ME1-004",
+            "ME1-005"
+          ]
+        },
+        {
+          "name": "exam_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 3016,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 161,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "ME101",
+            "ME102",
+            "ME103",
+            "ME104",
+            "ME105"
+          ]
+        }
+      ]
+    },
+    "room_availability": {
+      "table_name": "room_availability",
+      "row_count": 140,
+      "column_count": 3,
+      "column_names": [
+        "room_id",
+        "slot_id",
+        "available"
+      ],
+      "columns": [
+        {
+          "name": "room_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 140,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 7,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "R101",
+            "R102",
+            "R103",
+            "R201",
+            "R202"
+          ]
+        },
+        {
+          "name": "slot_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 140,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 20,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "T01",
+            "T02",
+            "T03",
+            "T04",
+            "T05"
+          ]
+        },
+        {
+          "name": "available",
+          "pandas_dtype": "int64",
+          "inferred_kind": "boolean_flag",
+          "is_binary_flag": true,
+          "non_null_count": 140,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 2,
+          "is_unique_non_null": false,
+          "representative_values": [
+            1,
+            0
+          ],
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    "rooms": {
+      "table_name": "rooms",
+      "row_count": 7,
+      "column_count": 9,
+      "column_names": [
+        "room_id",
+        "building",
+        "floor",
+        "exam_capacity",
+        "rows",
+        "columns",
+        "accessible",
+        "room_type",
+        "required_tas"
+      ],
+      "columns": [
+        {
+          "name": "room_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 7,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 7,
+          "is_unique_non_null": true,
+          "representative_values": [
+            "R101",
+            "R102",
+            "R103",
+            "R201",
+            "R202"
+          ]
+        },
+        {
+          "name": "building",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 7,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 1,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "Academic A"
+          ]
+        },
+        {
+          "name": "floor",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 7,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 3,
+          "is_unique_non_null": false,
+          "representative_values": [
+            0,
+            1,
+            2
+          ],
+          "min": 0,
+          "max": 2
+        },
+        {
+          "name": "exam_capacity",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 7,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 7,
+          "is_unique_non_null": true,
+          "representative_values": [
+            24,
+            36,
+            60,
+            30,
+            40
+          ],
+          "min": 12,
+          "max": 60
+        },
+        {
+          "name": "rows",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 7,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 4,
+          "is_unique_non_null": false,
+          "representative_values": [
+            4,
+            6,
+            5,
+            3
+          ],
+          "min": 3,
+          "max": 6
+        },
+        {
+          "name": "columns",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 7,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 4,
+          "is_unique_non_null": false,
+          "representative_values": [
+            6,
+            10,
+            8,
+            4
+          ],
+          "min": 4,
+          "max": 10
+        },
+        {
+          "name": "accessible",
+          "pandas_dtype": "int64",
+          "inferred_kind": "boolean_flag",
+          "is_binary_flag": true,
+          "non_null_count": 7,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 2,
+          "is_unique_non_null": false,
+          "representative_values": [
+            1,
+            0
+          ],
+          "min": 0,
+          "max": 1
+        },
+        {
+          "name": "room_type",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 7,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 2,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "regular",
+            "sick"
+          ]
+        },
+        {
+          "name": "required_tas",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 7,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 3,
+          "is_unique_non_null": false,
+          "representative_values": [
+            2,
+            3,
+            0
+          ],
+          "min": 0,
+          "max": 3
+        }
+      ]
+    },
+    "seats": {
+      "table_name": "seats",
+      "row_count": 250,
+      "column_count": 4,
+      "column_names": [
+        "room_id",
+        "seat_id",
+        "row",
+        "column"
+      ],
+      "columns": [
+        {
+          "name": "room_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 250,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 7,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "R101",
+            "R102",
+            "R103",
+            "R201",
+            "R202"
+          ]
+        },
+        {
+          "name": "seat_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 250,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 60,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "1-1",
+            "1-2",
+            "1-3",
+            "1-4",
+            "1-5"
+          ]
+        },
+        {
+          "name": "row",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 250,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 6,
+          "is_unique_non_null": false,
+          "representative_values": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "min": 1,
+          "max": 6
+        },
+        {
+          "name": "column",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 250,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 10,
+          "is_unique_non_null": false,
+          "representative_values": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "min": 1,
+          "max": 10
+        }
+      ]
+    },
+    "slots": {
+      "table_name": "slots",
+      "row_count": 20,
+      "column_count": 4,
+      "column_names": [
+        "slot_id",
+        "date",
+        "start_time",
+        "end_time"
+      ],
+      "columns": [
+        {
+          "name": "slot_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 20,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 20,
+          "is_unique_non_null": true,
+          "representative_values": [
+            "T01",
+            "T02",
+            "T03",
+            "T04",
+            "T05"
+          ]
+        },
+        {
+          "name": "date",
+          "pandas_dtype": "object",
+          "inferred_kind": "date",
+          "is_binary_flag": false,
+          "non_null_count": 20,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 10,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "2027-01-11",
+            "2027-01-12",
+            "2027-01-13",
+            "2027-01-14",
+            "2027-01-15"
+          ]
+        },
+        {
+          "name": "start_time",
+          "pandas_dtype": "object",
+          "inferred_kind": "time",
+          "is_binary_flag": false,
+          "non_null_count": 20,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 2,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "09:00",
+            "14:00"
+          ]
+        },
+        {
+          "name": "end_time",
+          "pandas_dtype": "object",
+          "inferred_kind": "time",
+          "is_binary_flag": false,
+          "non_null_count": 20,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 2,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "12:00",
+            "17:00"
+          ]
+        }
+      ]
+    },
+    "students": {
+      "table_name": "students",
+      "row_count": 600,
+      "column_count": 4,
+      "column_names": [
+        "student_id",
+        "department",
+        "semester",
+        "requires_ground_floor"
+      ],
+      "columns": [
+        {
+          "name": "student_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 600,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 600,
+          "is_unique_non_null": true,
+          "representative_values": [
+            "ME1-001",
+            "ME1-002",
+            "ME1-003",
+            "ME1-004",
+            "ME1-005"
+          ]
+        },
+        {
+          "name": "department",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 600,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 8,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "ME",
+            "CSE",
+            "ECE",
+            "EE",
+            "CE"
+          ]
+        },
+        {
+          "name": "semester",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 600,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 4,
+          "is_unique_non_null": false,
+          "representative_values": [
+            1,
+            3,
+            5,
+            7
+          ],
+          "min": 1,
+          "max": 7
+        },
+        {
+          "name": "requires_ground_floor",
+          "pandas_dtype": "int64",
+          "inferred_kind": "boolean_flag",
+          "is_binary_flag": true,
+          "non_null_count": 600,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 2,
+          "is_unique_non_null": false,
+          "representative_values": [
+            0,
+            1
+          ],
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    "subjects": {
+      "table_name": "subjects",
+      "row_count": 161,
+      "column_count": 5,
+      "column_names": [
+        "exam_id",
+        "department",
+        "semester",
+        "subject_name",
+        "duration_minutes"
+      ],
+      "columns": [
+        {
+          "name": "exam_id",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 161,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 161,
+          "is_unique_non_null": true,
+          "representative_values": [
+            "ME101",
+            "ME102",
+            "ME103",
+            "ME104",
+            "ME105"
+          ]
+        },
+        {
+          "name": "department",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 161,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 8,
+          "is_unique_non_null": false,
+          "representative_values": [
+            "ME",
+            "CSE",
+            "ECE",
+            "EE",
+            "CE"
+          ]
+        },
+        {
+          "name": "semester",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 161,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 4,
+          "is_unique_non_null": false,
+          "representative_values": [
+            1,
+            3,
+            5,
+            7
+          ],
+          "min": 1,
+          "max": 7
+        },
+        {
+          "name": "subject_name",
+          "pandas_dtype": "object",
+          "inferred_kind": "string",
+          "is_binary_flag": false,
+          "non_null_count": 161,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 161,
+          "is_unique_non_null": true,
+          "representative_values": [
+            "ME Semester 1 Core Course 1",
+            "ME Semester 1 Core Course 2",
+            "ME Semester 1 Core Course 3",
+            "ME Semester 1 Core Course 4",
+            "ME Semester 1 Core Course 5"
+          ]
+        },
+        {
+          "name": "duration_minutes",
+          "pandas_dtype": "int64",
+          "inferred_kind": "integer",
+          "is_binary_flag": false,
+          "non_null_count": 161,
+          "null_count": 0,
+          "null_percentage": 0.0,
+          "unique_count": 1,
+          "is_unique_non_null": false,
+          "representative_values": [
+            180
+          ],
+          "min": 180,
+          "max": 180
+        }
+      ]
+    }
+  },
+  "missing_values": {
+    "cohorts": {
+      "table_name": "cohorts",
+      "row_count": 32,
+      "total_cells": 96,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "department": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "semester": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "student_count": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "departments": {
+      "table_name": "departments",
+      "row_count": 8,
+      "total_cells": 16,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "department": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "student_count": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "exam_days": {
+      "table_name": "exam_days",
+      "row_count": 14,
+      "total_cells": 28,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "date": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "is_exam_day": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "personnel": {
+      "table_name": "personnel",
+      "row_count": 63,
+      "total_cells": 378,
+      "total_missing_cells": 23,
+      "has_missing_values": true,
+      "columns_with_missing": {
+        "regular_quota": {
+          "null_count": 23,
+          "null_percentage": 36.5079
+        }
+      },
+      "per_column": {
+        "person_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "designation": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "department": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "requires_ground_floor": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "regular_quota": {
+          "null_count": 23,
+          "null_percentage": 36.5079
+        },
+        "reserve_quota": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "personnel_availability": {
+      "table_name": "personnel_availability",
+      "row_count": 1260,
+      "total_cells": 3780,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "person_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "slot_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "available": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "personnel_unavailability": {
+      "table_name": "personnel_unavailability",
+      "row_count": 46,
+      "total_cells": 184,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "person_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "start_date": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "end_date": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "scope": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "policy": {
+      "table_name": "policy",
+      "row_count": 16,
+      "total_cells": 32,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "parameter": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "value": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "registrations": {
+      "table_name": "registrations",
+      "row_count": 3016,
+      "total_cells": 6032,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "student_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "exam_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "room_availability": {
+      "table_name": "room_availability",
+      "row_count": 140,
+      "total_cells": 420,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "room_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "slot_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "available": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "rooms": {
+      "table_name": "rooms",
+      "row_count": 7,
+      "total_cells": 63,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "room_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "building": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "floor": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "exam_capacity": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "rows": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "columns": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "accessible": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "room_type": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "required_tas": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "seats": {
+      "table_name": "seats",
+      "row_count": 250,
+      "total_cells": 1000,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "room_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "seat_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "row": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "column": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "slots": {
+      "table_name": "slots",
+      "row_count": 20,
+      "total_cells": 80,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "slot_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "date": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "start_time": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "end_time": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "students": {
+      "table_name": "students",
+      "row_count": 600,
+      "total_cells": 2400,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "student_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "department": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "semester": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "requires_ground_floor": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    },
+    "subjects": {
+      "table_name": "subjects",
+      "row_count": 161,
+      "total_cells": 805,
+      "total_missing_cells": 0,
+      "has_missing_values": false,
+      "columns_with_missing": {},
+      "per_column": {
+        "exam_id": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "department": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "semester": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "subject_name": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        },
+        "duration_minutes": {
+          "null_count": 0,
+          "null_percentage": 0.0
+        }
+      }
+    }
+  },
+  "duplicates": {
+    "cohorts": {
+      "table_name": "cohorts",
+      "subset": null,
+      "row_count": 32,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "departments": {
+      "table_name": "departments",
+      "subset": null,
+      "row_count": 8,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "exam_days": {
+      "table_name": "exam_days",
+      "subset": null,
+      "row_count": 14,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "personnel": {
+      "table_name": "personnel",
+      "subset": null,
+      "row_count": 63,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "personnel_availability": {
+      "table_name": "personnel_availability",
+      "subset": null,
+      "row_count": 1260,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "personnel_unavailability": {
+      "table_name": "personnel_unavailability",
+      "subset": null,
+      "row_count": 46,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "policy": {
+      "table_name": "policy",
+      "subset": null,
+      "row_count": 16,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "registrations": {
+      "table_name": "registrations",
+      "subset": null,
+      "row_count": 3016,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "room_availability": {
+      "table_name": "room_availability",
+      "subset": null,
+      "row_count": 140,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "rooms": {
+      "table_name": "rooms",
+      "subset": null,
+      "row_count": 7,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "seats": {
+      "table_name": "seats",
+      "subset": null,
+      "row_count": 250,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "slots": {
+      "table_name": "slots",
+      "subset": null,
+      "row_count": 20,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "students": {
+      "table_name": "students",
+      "subset": null,
+      "row_count": 600,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    },
+    "subjects": {
+      "table_name": "subjects",
+      "subset": null,
+      "row_count": 161,
+      "duplicate_row_count": 0,
+      "duplicate_group_count": 0,
+      "has_duplicates": false
+    }
+  },
+  "candidate_keys": {
+    "cohorts": {
+      "table_name": "cohorts",
+      "row_count": 32,
+      "single_column_keys": [],
+      "composite_keys": [
+        [
+          "department",
+          "semester"
+        ],
+        [
+          "department",
+          "student_count"
+        ]
+      ],
+      "candidate_keys": [
+        [
+          "department",
+          "semester"
+        ],
+        [
+          "department",
+          "student_count"
+        ]
+      ],
+      "non_unique_id_columns": []
+    },
+    "departments": {
+      "table_name": "departments",
+      "row_count": 8,
+      "single_column_keys": [
+        "department",
+        "student_count"
+      ],
+      "composite_keys": [],
+      "candidate_keys": [
+        [
+          "department"
+        ],
+        [
+          "student_count"
+        ]
+      ],
+      "non_unique_id_columns": []
+    },
+    "exam_days": {
+      "table_name": "exam_days",
+      "row_count": 14,
+      "single_column_keys": [
+        "date"
+      ],
+      "composite_keys": [],
+      "candidate_keys": [
+        [
+          "date"
+        ]
+      ],
+      "non_unique_id_columns": []
+    },
+    "personnel": {
+      "table_name": "personnel",
+      "row_count": 63,
+      "single_column_keys": [
+        "person_id"
+      ],
+      "composite_keys": [],
+      "candidate_keys": [
+        [
+          "person_id"
+        ]
+      ],
+      "non_unique_id_columns": []
+    },
+    "personnel_availability": {
+      "table_name": "personnel_availability",
+      "row_count": 1260,
+      "single_column_keys": [],
+      "composite_keys": [
+        [
+          "person_id",
+          "slot_id"
+        ]
+      ],
+      "candidate_keys": [
+        [
+          "person_id",
+          "slot_id"
+        ]
+      ],
+      "non_unique_id_columns": [
+        "person_id",
+        "slot_id"
+      ]
+    },
+    "personnel_unavailability": {
+      "table_name": "personnel_unavailability",
+      "row_count": 46,
+      "single_column_keys": [],
+      "composite_keys": [
+        [
+          "person_id",
+          "end_date"
+        ]
+      ],
+      "candidate_keys": [
+        [
+          "person_id",
+          "end_date"
+        ]
+      ],
+      "non_unique_id_columns": [
+        "person_id"
+      ]
+    },
+    "policy": {
+      "table_name": "policy",
+      "row_count": 16,
+      "single_column_keys": [
+        "parameter"
+      ],
+      "composite_keys": [],
+      "candidate_keys": [
+        [
+          "parameter"
+        ]
+      ],
+      "non_unique_id_columns": []
+    },
+    "registrations": {
+      "table_name": "registrations",
+      "row_count": 3016,
+      "single_column_keys": [],
+      "composite_keys": [
+        [
+          "student_id",
+          "exam_id"
+        ]
+      ],
+      "candidate_keys": [
+        [
+          "student_id",
+          "exam_id"
+        ]
+      ],
+      "non_unique_id_columns": [
+        "student_id",
+        "exam_id"
+      ]
+    },
+    "room_availability": {
+      "table_name": "room_availability",
+      "row_count": 140,
+      "single_column_keys": [],
+      "composite_keys": [
+        [
+          "room_id",
+          "slot_id"
+        ]
+      ],
+      "candidate_keys": [
+        [
+          "room_id",
+          "slot_id"
+        ]
+      ],
+      "non_unique_id_columns": [
+        "room_id",
+        "slot_id"
+      ]
+    },
+    "rooms": {
+      "table_name": "rooms",
+      "row_count": 7,
+      "single_column_keys": [
+        "room_id",
+        "exam_capacity"
+      ],
+      "composite_keys": [
+        [
+          "rows",
+          "columns"
+        ]
+      ],
+      "candidate_keys": [
+        [
+          "room_id"
+        ],
+        [
+          "exam_capacity"
+        ],
+        [
+          "rows",
+          "columns"
+        ]
+      ],
+      "non_unique_id_columns": []
+    },
+    "seats": {
+      "table_name": "seats",
+      "row_count": 250,
+      "single_column_keys": [],
+      "composite_keys": [
+        [
+          "room_id",
+          "seat_id"
+        ],
+        [
+          "room_id",
+          "row",
+          "column"
+        ]
+      ],
+      "candidate_keys": [
+        [
+          "room_id",
+          "seat_id"
+        ],
+        [
+          "room_id",
+          "row",
+          "column"
+        ]
+      ],
+      "non_unique_id_columns": [
+        "room_id",
+        "seat_id"
+      ]
+    },
+    "slots": {
+      "table_name": "slots",
+      "row_count": 20,
+      "single_column_keys": [
+        "slot_id"
+      ],
+      "composite_keys": [
+        [
+          "date",
+          "start_time"
+        ],
+        [
+          "date",
+          "end_time"
+        ]
+      ],
+      "candidate_keys": [
+        [
+          "slot_id"
+        ],
+        [
+          "date",
+          "start_time"
+        ],
+        [
+          "date",
+          "end_time"
+        ]
+      ],
+      "non_unique_id_columns": []
+    },
+    "students": {
+      "table_name": "students",
+      "row_count": 600,
+      "single_column_keys": [
+        "student_id"
+      ],
+      "composite_keys": [],
+      "candidate_keys": [
+        [
+          "student_id"
+        ]
+      ],
+      "non_unique_id_columns": []
+    },
+    "subjects": {
+      "table_name": "subjects",
+      "row_count": 161,
+      "single_column_keys": [
+        "exam_id",
+        "subject_name"
+      ],
+      "composite_keys": [],
+      "candidate_keys": [
+        [
+          "exam_id"
+        ],
+        [
+          "subject_name"
+        ]
+      ],
+      "non_unique_id_columns": []
+    }
+  },
+  "foreign_keys": [
+    {
+      "referencing_table": "cohorts",
+      "referencing_columns": [
+        "department"
+      ],
+      "referenced_table": "departments",
+      "referenced_columns": [
+        "department"
+      ],
+      "total_referencing_rows": 32,
+      "non_null_referencing_rows": 32,
+      "distinct_referencing_keys": 8,
+      "total_referenced_keys": 8,
+      "matched_referenced_keys": 8,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "personnel",
+      "referencing_columns": [
+        "department"
+      ],
+      "referenced_table": "departments",
+      "referenced_columns": [
+        "department"
+      ],
+      "total_referencing_rows": 63,
+      "non_null_referencing_rows": 63,
+      "distinct_referencing_keys": 8,
+      "total_referenced_keys": 8,
+      "matched_referenced_keys": 8,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "personnel_availability",
+      "referencing_columns": [
+        "person_id"
+      ],
+      "referenced_table": "personnel",
+      "referenced_columns": [
+        "person_id"
+      ],
+      "total_referencing_rows": 1260,
+      "non_null_referencing_rows": 1260,
+      "distinct_referencing_keys": 63,
+      "total_referenced_keys": 63,
+      "matched_referenced_keys": 63,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "personnel_availability",
+      "referencing_columns": [
+        "slot_id"
+      ],
+      "referenced_table": "slots",
+      "referenced_columns": [
+        "slot_id"
+      ],
+      "total_referencing_rows": 1260,
+      "non_null_referencing_rows": 1260,
+      "distinct_referencing_keys": 20,
+      "total_referenced_keys": 20,
+      "matched_referenced_keys": 20,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "personnel_unavailability",
+      "referencing_columns": [
+        "person_id"
+      ],
+      "referenced_table": "personnel",
+      "referenced_columns": [
+        "person_id"
+      ],
+      "total_referencing_rows": 46,
+      "non_null_referencing_rows": 46,
+      "distinct_referencing_keys": 42,
+      "total_referenced_keys": 63,
+      "matched_referenced_keys": 42,
+      "parent_coverage_ratio": 0.6667,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "registrations",
+      "referencing_columns": [
+        "exam_id"
+      ],
+      "referenced_table": "subjects",
+      "referenced_columns": [
+        "exam_id"
+      ],
+      "total_referencing_rows": 3016,
+      "non_null_referencing_rows": 3016,
+      "distinct_referencing_keys": 161,
+      "total_referenced_keys": 161,
+      "matched_referenced_keys": 161,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "registrations",
+      "referencing_columns": [
+        "student_id"
+      ],
+      "referenced_table": "students",
+      "referenced_columns": [
+        "student_id"
+      ],
+      "total_referencing_rows": 3016,
+      "non_null_referencing_rows": 3016,
+      "distinct_referencing_keys": 600,
+      "total_referenced_keys": 600,
+      "matched_referenced_keys": 600,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "room_availability",
+      "referencing_columns": [
+        "room_id"
+      ],
+      "referenced_table": "rooms",
+      "referenced_columns": [
+        "room_id"
+      ],
+      "total_referencing_rows": 140,
+      "non_null_referencing_rows": 140,
+      "distinct_referencing_keys": 7,
+      "total_referenced_keys": 7,
+      "matched_referenced_keys": 7,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "room_availability",
+      "referencing_columns": [
+        "slot_id"
+      ],
+      "referenced_table": "slots",
+      "referenced_columns": [
+        "slot_id"
+      ],
+      "total_referencing_rows": 140,
+      "non_null_referencing_rows": 140,
+      "distinct_referencing_keys": 20,
+      "total_referenced_keys": 20,
+      "matched_referenced_keys": 20,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "seats",
+      "referencing_columns": [
+        "room_id"
+      ],
+      "referenced_table": "rooms",
+      "referenced_columns": [
+        "room_id"
+      ],
+      "total_referencing_rows": 250,
+      "non_null_referencing_rows": 250,
+      "distinct_referencing_keys": 7,
+      "total_referenced_keys": 7,
+      "matched_referenced_keys": 7,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "slots",
+      "referencing_columns": [
+        "date"
+      ],
+      "referenced_table": "exam_days",
+      "referenced_columns": [
+        "date"
+      ],
+      "total_referencing_rows": 20,
+      "non_null_referencing_rows": 20,
+      "distinct_referencing_keys": 10,
+      "total_referenced_keys": 14,
+      "matched_referenced_keys": 10,
+      "parent_coverage_ratio": 0.7143,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "students",
+      "referencing_columns": [
+        "department"
+      ],
+      "referenced_table": "departments",
+      "referenced_columns": [
+        "department"
+      ],
+      "total_referencing_rows": 600,
+      "non_null_referencing_rows": 600,
+      "distinct_referencing_keys": 8,
+      "total_referenced_keys": 8,
+      "matched_referenced_keys": 8,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "students",
+      "referencing_columns": [
+        "department",
+        "semester"
+      ],
+      "referenced_table": "cohorts",
+      "referenced_columns": [
+        "department",
+        "semester"
+      ],
+      "total_referencing_rows": 600,
+      "non_null_referencing_rows": 600,
+      "distinct_referencing_keys": 32,
+      "total_referenced_keys": 32,
+      "matched_referenced_keys": 32,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "subjects",
+      "referencing_columns": [
+        "department"
+      ],
+      "referenced_table": "departments",
+      "referenced_columns": [
+        "department"
+      ],
+      "total_referencing_rows": 161,
+      "non_null_referencing_rows": 161,
+      "distinct_referencing_keys": 8,
+      "total_referenced_keys": 8,
+      "matched_referenced_keys": 8,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    },
+    {
+      "referencing_table": "subjects",
+      "referencing_columns": [
+        "department",
+        "semester"
+      ],
+      "referenced_table": "cohorts",
+      "referenced_columns": [
+        "department",
+        "semester"
+      ],
+      "total_referencing_rows": 161,
+      "non_null_referencing_rows": 161,
+      "distinct_referencing_keys": 32,
+      "total_referenced_keys": 32,
+      "matched_referenced_keys": 32,
+      "parent_coverage_ratio": 1.0,
+      "invalid_reference_count": 0,
+      "invalid_distinct_count": 0,
+      "invalid_sample_values": [],
+      "is_valid": true,
+      "parent_key_unique": true,
+      "cardinality": "many-to-one"
+    }
+  ],
+  "overall_statistics": {
+    "total_files": 15,
+    "total_csv_tables": 14,
+    "total_rows": 5633,
+    "total_columns": 53,
+    "tables_with_duplicates": [],
+    "tables_with_missing_values": [
+      "personnel"
+    ],
+    "total_missing_cells": 23,
+    "total_foreign_key_checks": 15,
+    "invalid_foreign_key_checks": 0
+  }
+}
