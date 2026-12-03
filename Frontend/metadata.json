@@ -1,0 +1,6 @@
+{
+  "name": "ExamSync",
+  "description": "Engineering fairness. Empowering education. National-scale intelligent examination scheduling and resource management platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
