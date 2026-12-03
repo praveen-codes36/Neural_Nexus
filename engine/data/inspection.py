@@ -235,8 +235,6 @@ def identify_candidate_primary_keys(
 
     Returns:
         Dictionary listing minimal single-column keys, minimal composite keys,
-        all minimal candidate keys, and any ``*_id`` columns that are not
-        globally unique within the table.
         all minimal candidate keys, accidentally unique measure/label
         combinations, and any ``*_id`` columns that are not globally unique
         within the table.
@@ -249,10 +247,8 @@ def identify_candidate_primary_keys(
     minimal_keys: list[tuple[str, ...]] = []
     accidental_unique: list[tuple[str, ...]] = []
     if row_count > 0:
-        upper_k = min(max_key_size, len(non_null_cols))
         upper_k = min(max_key_size, len(eligible_key_cols))
         for k in range(1, upper_k + 1):
-            for combo in combinations(non_null_cols, k):
             for combo in combinations(eligible_key_cols, k):
                 combo_set = set(combo)
                 if any(set(existing).issubset(combo_set) for existing in minimal_keys):
@@ -293,18 +289,6 @@ def identify_candidate_primary_keys(
     }
 
 
-_NON_KEY_MEASURE_NAMES = {
-    "student_count",
-    "exam_capacity",
-    "rows",
-    "columns",
-    "value",
-    "subject_name",
-    "required_tas",
-    "duration_minutes",
-}
-
-
 def _discover_candidate_relationships(
     tables: Mapping[str, pd.DataFrame],
     key_info: Mapping[str, dict[str, Any]],
@@ -316,10 +300,6 @@ def _discover_candidate_relationships(
     for parent_name, p_keys in key_info.items():
         parent_cols = set(tables[parent_name].columns)
         for key_cols in p_keys["candidate_keys"]:
-            if any(
-                col in _NON_KEY_MEASURE_NAMES or col.endswith("_count")
-                for col in key_cols
-            ):
             if any(_is_non_key_attribute(col) for col in key_cols):
                 continue
             key_tuple = tuple(key_cols)
