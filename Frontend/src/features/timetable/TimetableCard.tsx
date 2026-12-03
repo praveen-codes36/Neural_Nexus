@@ -1,5 +1,5 @@
 import { AlertTriangle, Building2, CheckCircle2, Clock, Users } from 'lucide-react';
-import type { EnrichedTimetableEvent } from '../../utils/timetableLogic';
+import type { EnrichedTimetableEvent } from '../../../utils/timetableLogic';
 
 interface TimetableCardProps {
   event: EnrichedTimetableEvent;
@@ -19,14 +19,14 @@ export function TimetableCard({ event, onSelect, compact = false }: TimetableCar
   const containerClasses = isConflict
     ? 'border-[#C0392B] bg-red-50/40 hover:bg-red-50/70'
     : isUnderAllocated
-    ? 'border-[#F28C28] bg-amber-50/40 hover:bg-amber-50/70'
-    : 'border-[#E2E8F0] bg-white hover:border-[#13315C] hover:bg-[#F8FAFC]';
+      ? 'border-[#F28C28] bg-amber-50/40 hover:bg-amber-50/70'
+      : 'border-[#E2E8F0] bg-white hover:border-[#13315C] hover:bg-[#F8FAFC]';
 
   const statusColor = isConflict
     ? 'text-[#C0392B]'
     : isUnderAllocated
-    ? 'text-[#B45309]'
-    : 'text-[#2E8B57]';
+      ? 'text-[#B45309]'
+      : 'text-[#2E8B57]';
 
   const semShort = shortSemesterLabel(event.semesterName);
 

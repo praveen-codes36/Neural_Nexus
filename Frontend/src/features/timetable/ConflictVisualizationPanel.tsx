@@ -8,8 +8,8 @@ import {
   ChevronUp,
   ShieldAlert,
 } from 'lucide-react';
-import type { UserRole } from '../../types/domain';
-import type { TimetableConflictSummary } from '../../utils/timetableLogic';
+import type { UserRole } from '../../../types/domain';
+import type { TimetableConflictSummary } from '../../../utils/timetableLogic';
 
 interface ConflictVisualizationPanelProps {
   summary: TimetableConflictSummary;
@@ -160,9 +160,9 @@ export function ConflictVisualizationPanel({
               <span className="text-[#13315C]">
                 {canViewStudentRefs
                   ? `Refs: ${c.affectedStudents
-                      .slice(0, 3)
-                      .map((s) => s.rollNumber)
-                      .join(', ')}${c.affectedStudents.length > 3 ? ` +${c.affectedStudents.length - 3}` : ''}`
+                    .slice(0, 3)
+                    .map((s) => s.rollNumber)
+                    .join(', ')}${c.affectedStudents.length > 3 ? ` +${c.affectedStudents.length - 3}` : ''}`
                   : `${c.affectedStudents.length} student registration(s) masked`}
               </span>
               {onSelectCourseCode && (

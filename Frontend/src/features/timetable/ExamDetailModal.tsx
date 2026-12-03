@@ -15,8 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import type { UserRole } from '../../types/domain';
-import type { EnrichedTimetableEvent } from '../../utils/timetableLogic';
+import type { UserRole } from '../../../types/domain';
+import type { EnrichedTimetableEvent } from '../../../utils/timetableLogic';
 
 interface ExamDetailModalProps {
   event: EnrichedTimetableEvent | null;

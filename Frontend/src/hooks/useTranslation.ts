@@ -1,5 +1,5 @@
 import { translations } from '../i18n/translations';
-import { useUiStore } from '../store/useUiStore';
+import { useUiStore } from '../../store/useUiStore';
 
 export function useTranslation() {
   const language = useUiStore((s) => s.language);

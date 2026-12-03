@@ -17,25 +17,25 @@ import {
 import { DataTable, type ColumnDef } from '../../components/data-display/DataTable';
 import { EmptyState } from '../../components/feedback/States';
 import { Button } from '../../components/ui/Button';
-import { useAuthStore } from '../../store/useAuthStore';
-import { useExaminationStore } from '../../store/useExaminationStore';
-import { useInstitutionalStore } from '../../store/useInstitutionalStore';
-import { useResourceStore } from '../../store/useResourceStore';
-import { useSchedulingStore } from '../../store/useSchedulingStore';
-import { useUiStore } from '../../store/useUiStore';
-import { serializeToCsv } from '../../utils/csvJsonIO';
-import { downloadTextFile } from '../../utils/downloadFile';
+import { useAuthStore } from '../../../store/useAuthStore';
+import { useExaminationStore } from '../../../store/useExaminationStore';
+import { useInstitutionalStore } from '../../../store/useInstitutionalStore';
+import { useResourceStore } from '../../../store/useResourceStore';
+import { useSchedulingStore } from '../../../store/useSchedulingStore';
+import { useUiStore } from '../../../store/useUiStore';
+import { serializeToCsv } from '../../../utils/csvJsonIO';
+import { downloadTextFile } from '../../../utils/downloadFile';
 import {
   buildTimetableExcelXml,
   buildTimetablePdfBytes,
   triggerBinaryDownload,
-} from '../../utils/timetableExport';
+} from '../../../utils/timetableExport';
 import {
   buildEnrichedTimetableEvents,
   detectTimetableConflicts,
   groupEventsIntoWeeks,
   type EnrichedTimetableEvent,
-} from '../../utils/timetableLogic';
+} from '../../../utils/timetableLogic';
 import { ConflictVisualizationPanel } from './ConflictVisualizationPanel';
 import { ExamDetailModal } from './ExamDetailModal';
 import { TimetableCard } from './TimetableCard';
@@ -47,13 +47,13 @@ const VIEW_TABS: Array<{
   label: string;
   icon: typeof CalendarRange;
 }> = [
-  { id: 'week', label: 'Week View', icon: CalendarRange },
-  { id: 'day', label: 'Day View', icon: CalendarDays },
-  { id: 'period', label: 'Full Period', icon: LayoutGrid },
-  { id: 'session', label: 'Session Grid', icon: Table2 },
-  { id: 'department', label: 'Department-Wise', icon: Building2 },
-  { id: 'semester', label: 'Semester-Wise', icon: GraduationCap },
-];
+    { id: 'week', label: 'Week View', icon: CalendarRange },
+    { id: 'day', label: 'Day View', icon: CalendarDays },
+    { id: 'period', label: 'Full Period', icon: LayoutGrid },
+    { id: 'session', label: 'Session Grid', icon: Table2 },
+    { id: 'department', label: 'Department-Wise', icon: Building2 },
+    { id: 'semester', label: 'Semester-Wise', icon: GraduationCap },
+  ];
 
 export function TimetablePage() {
   const user = useAuthStore((s) => s.user);
@@ -185,8 +185,8 @@ export function TimetablePage() {
     dateFilter !== 'all'
       ? dateFilter
       : activeDayDate && availableDates.includes(activeDayDate)
-      ? activeDayDate
-      : availableDates.find((d) => (filteredDayCounts.get(d) ?? 0) > 0) ??
+        ? activeDayDate
+        : availableDates.find((d) => (filteredDayCounts.get(d) ?? 0) > 0) ??
         availableDates[0] ??
         '';
 
@@ -404,13 +404,12 @@ export function TimetablePage() {
       header: 'Status',
       render: (r) => (
         <span
-          className={`text-xs font-semibold ${
-            r.schedulingStatus === 'Conflict'
+          className={`text-xs font-semibold ${r.schedulingStatus === 'Conflict'
               ? 'text-[#C0392B]'
               : r.schedulingStatus === 'Under-Allocated'
-              ? 'text-[#B45309]'
-              : 'text-[#2E8B57]'
-          }`}
+                ? 'text-[#B45309]'
+                : 'text-[#2E8B57]'
+            }`}
         >
           {r.schedulingStatus}
         </span>
@@ -527,11 +526,10 @@ export function TimetablePage() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setViewMode(tab.id)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                        active
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${active
                           ? 'bg-[#0B2545] text-white font-semibold'
                           : 'bg-[#F4F6F9] text-[#0B2545] hover:bg-slate-200/70'
-                      }`}
+                        }`}
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>{tab.label}</span>
@@ -661,11 +659,10 @@ export function TimetablePage() {
                           key={wk.weekNumber}
                           type="button"
                           onClick={() => setActiveWeekNumber(wk.weekNumber)}
-                          className={`px-3 py-1.5 text-xs font-mono rounded-md border transition-colors cursor-pointer ${
-                            resolvedWeek.weekNumber === wk.weekNumber
+                          className={`px-3 py-1.5 text-xs font-mono rounded-md border transition-colors cursor-pointer ${resolvedWeek.weekNumber === wk.weekNumber
                               ? 'bg-[#0B2545] text-white border-[#0B2545] font-semibold'
                               : 'bg-white text-[#0B2545] border-[#E2E8F0] hover:bg-[#F4F6F9]'
-                          }`}
+                            }`}
                         >
                           {wk.label}
                         </button>
@@ -757,13 +754,12 @@ export function TimetablePage() {
                           key={d}
                           type="button"
                           onClick={() => setActiveDayDate(d)}
-                          className={`px-2.5 py-1.5 text-xs font-mono rounded-md border transition-colors cursor-pointer tabular-nums ${
-                            isCurrent
+                          className={`px-2.5 py-1.5 text-xs font-mono rounded-md border transition-colors cursor-pointer tabular-nums ${isCurrent
                               ? 'bg-[#0B2545] text-white border-[#0B2545] font-semibold'
                               : dayCount > 0
-                              ? 'bg-[#F8FAFC] text-[#0B2545] border-[#E2E8F0] hover:bg-slate-100'
-                              : 'bg-white text-[#64748B] border-[#E2E8F0] opacity-70 hover:opacity-100'
-                          }`}
+                                ? 'bg-[#F8FAFC] text-[#0B2545] border-[#E2E8F0] hover:bg-slate-100'
+                                : 'bg-white text-[#64748B] border-[#E2E8F0] opacity-70 hover:opacity-100'
+                            }`}
                         >
                           {slotRef ? `D${slotRef.dayIndex}` : ''} · {d.slice(5)} ({dayCount})
                         </button>
