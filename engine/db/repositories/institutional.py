@@ -295,14 +295,16 @@ class InstitutionalRepository:
         )
         return self.session.execute(stmt).scalar_one_or_none()
 
+    def list_seats(self, *, room_id: str | None = None) -> list[Seat]:
+        """Return seats ordered by (room_id, row, column, seat_id)."""
+        stmt = select(Seat)
+        if room_id is not None:
+            stmt = stmt.where(Seat.room_id == room_id)
+        return self._all(stmt.order_by(Seat.room_id, Seat.row, Seat.column, Seat.seat_id))
+
     def list_seats_for_room(self, room_id: str) -> list[Seat]:
         """Return seats belonging to ``room_id`` ordered by (row, column, seat_id)."""
-        stmt = (
-            select(Seat)
-            .where(Seat.room_id == room_id)
-            .order_by(Seat.row, Seat.column, Seat.seat_id)
-        )
-        return self._all(stmt)
+        return self.list_seats(room_id=room_id)
 
     def get_seat(self, room_id: str, seat_id: str) -> Seat | None:
         """Fetch a seat using its composite identity (room_id, seat_id)."""
