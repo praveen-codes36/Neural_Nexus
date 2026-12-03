@@ -97,18 +97,10 @@ def _solve_room_physical_seats(
             for d in depts:
                 m.Add(y[(u, d)] + y[(v, d)] <= 1)
 
-    # Prefer deterministic front-row filling.
-    m.Minimize(
-        sum(
-            (idx + 1) * y[(sk, d)]
-            for idx, sk in enumerate(seats)
-            for d in depts
-        )
-    )
-
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = 1.0
-    solver.parameters.num_search_workers = 1
+    solver.parameters.max_time_in_seconds = 3.0
+    solver.parameters.num_search_workers = 4
+    solver.parameters.random_seed = 42
     status = solver.Solve(m)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return None
