@@ -10,7 +10,9 @@ from app.api.routers import (
     health,
     imports,
     policies,
+    portal,
     resources,
+    scheduling,
     users,
 )
 
@@ -27,3 +29,5 @@ api_v1_router.include_router(policies.router)
 api_v1_router.include_router(imports.router)
 api_v1_router.include_router(exports.router)
 api_v1_router.include_router(audit.router)
+api_v1_router.include_router(scheduling.router)
+api_v1_router.include_router(portal.router)

@@ -293,6 +293,39 @@ def test_valid_schedule_passes_independent_validator(test_db_session: Session) -
     assert report.violations == []
 
 
+def test_validator_rejects_seat_assignments_outside_course_slot(
+    test_db_session: Session,
+) -> None:
+    ver_id, _ = _build_persisted_valid_version(test_db_session)
+    version = test_db_session.get(ScheduleVersion, ver_id)
+    assert version is not None
+    seat = test_db_session.query(SeatAssignment).filter(SeatAssignment.version_id == ver_id).first()
+    assert seat is not None
+    day = ExamDay(
+        semester_id=version.semester_id,
+        exam_date=date(2026, 12, 3),
+        day_index=1,
+    )
+    test_db_session.add(day)
+    test_db_session.flush()
+    alternate_slot = ExamSlot(
+        exam_day_id=day.id,
+        slot_code="PM",
+        start_time=time(13, 0),
+        end_time=time(16, 0),
+        slot_order=1,
+    )
+    test_db_session.add(alternate_slot)
+    test_db_session.flush()
+    seat.exam_slot_id = alternate_slot.id
+    test_db_session.commit()
+
+    report = validate_schedule_version(test_db_session, ver_id)
+    assert report.is_valid is False
+    assert any(v.rule == "SEAT_SLOT_MISMATCH" for v in report.violations)
+    assert any(v.rule == "ROOM_ASSIGNMENT_SEAT_COUNT_MISMATCH" for v in report.violations)
+
+
 def test_corrupted_schedules_caught_by_independent_validator(test_db_session: Session) -> None:
     ver_id, ids = _build_persisted_valid_version(test_db_session)
 
@@ -309,9 +342,7 @@ def test_corrupted_schedules_caught_by_independent_validator(test_db_session: Se
     if other_seat.seat_row == target_row and other_seat.seat_col == target_col:
         # Move other_seat out of the way to a free cell first to satisfy unique constraint
         occupied = {(s.seat_row, s.seat_col) for s in seats}
-        free_cell = next(
-            (r, c) for r in range(2) for c in range(3) if (r, c) not in occupied
-        )
+        free_cell = next((r, c) for r in range(2) for c in range(3) if (r, c) not in occupied)
         other_seat.seat_row, other_seat.seat_col = free_cell
         test_db_session.flush()
     dept1_seats[1].seat_row = target_row

@@ -24,6 +24,7 @@ export function SchedulingPage() {
   const user = useAuthStore((s) => s.user);
 
   const departments = useInstitutionalStore((s) => s.departments);
+  const semesters = useInstitutionalStore((s) => s.semesters);
   const { examination, slots, policy } = useExaminationStore();
   const {
     students,
@@ -131,6 +132,9 @@ export function SchedulingPage() {
       adapter,
       request: {
         examinationId: examination.id,
+        semesterId: Number.isSafeInteger(Number(semesters.find((item) => item.isActive)?.id))
+          ? Number(semesters.find((item) => item.isActive)?.id)
+          : undefined,
         selectedDepartmentIds,
         policy,
         slots,

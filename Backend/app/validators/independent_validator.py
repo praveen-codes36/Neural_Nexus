@@ -109,6 +109,17 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
             "sick_room_ta_required": policy_row.sick_room_ta_required,
             "pwd_require_ground_floor": policy_row.pwd_require_ground_floor,
         }
+    scenario_constraints = policy_snap.get("scenario_constraints", {})
+    excluded_slots = {int(value) for value in scenario_constraints.get("excluded_slot_ids", [])}
+    excluded_rooms = {int(value) for value in scenario_constraints.get("excluded_room_ids", [])}
+    excluded_faculty = {
+        int(value) for value in scenario_constraints.get("excluded_faculty_ids", [])
+    }
+    excluded_tas = {int(value) for value in scenario_constraints.get("excluded_ta_ids", [])}
+    room_capacity_overrides = {
+        int(room_id): int(capacity)
+        for room_id, capacity in scenario_constraints.get("room_capacity_overrides", {}).items()
+    }
 
     # Load all domain & assignment records directly from DB
     courses = {
@@ -137,12 +148,13 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
             )
         ).all()
     )
+    eligible_student_courses = {
+        (registration.student_id, registration.course_id) for registration in registrations
+    }
     rooms = {r.id: r for r in db.scalars(select(Room)).all()}
     days = {
         d.id: d
-        for d in db.scalars(
-            select(ExamDay).where(ExamDay.semester_id == version.semester_id)
-        ).all()
+        for d in db.scalars(select(ExamDay).where(ExamDay.semester_id == version.semester_id)).all()
     }
     slots_list = list(
         db.scalars(select(ExamSlot).where(ExamSlot.exam_day_id.in_(days.keys() or [-1]))).all()
@@ -151,12 +163,17 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
     slots = {s.id: s for s in slots_list}
     slot_global_order = {s.id: idx for idx, s in enumerate(slots_list)}
 
+    all_faculty = {f.id: f for f in db.scalars(select(FacultyProfile)).all()}
     faculty_map = {
-        f.id: f
-        for f in db.scalars(select(FacultyProfile).where(FacultyProfile.is_active.is_(True))).all()
+        profile_id: profile
+        for profile_id, profile in all_faculty.items()
+        if profile.is_active and profile_id not in excluded_faculty
     }
+    all_tas = {ta.id: ta for ta in db.scalars(select(TAProfile)).all()}
     ta_map = {
-        t.id: t for t in db.scalars(select(TAProfile).where(TAProfile.is_active.is_(True))).all()
+        profile_id: profile
+        for profile_id, profile in all_tas.items()
+        if profile.is_active and profile_id not in excluded_tas
     }
     unavail_reqs = list(
         db.scalars(
@@ -203,6 +220,16 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
                 )
             )
             continue
+        if ea.exam_slot_id in excluded_slots:
+            violations.append(
+                ValidationViolation(
+                    rule="EXCLUDED_SCENARIO_SLOT",
+                    message=(
+                        f"Course {ea.course_id} remains assigned to excluded slot "
+                        f"{ea.exam_slot_id}."
+                    ),
+                )
+            )
         day = days[slots[ea.exam_slot_id].exam_day_id]
         if not day.is_active or not slots[ea.exam_slot_id].is_active:
             violations.append(
@@ -259,8 +286,7 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
                     ValidationViolation(
                         rule="STUDENT_DAY_LIMIT",
                         message=(
-                            f"Student {st_id} has {cnt} exams on day {did} "
-                            f"(max {max_per_day})."
+                            f"Student {st_id} has {cnt} exams on day {did} (max {max_per_day})."
                         ),
                         details={"student_id": st_id, "exam_day_id": did},
                     )
@@ -282,6 +308,7 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
     seen_seats: set[tuple[int, int, int, int]] = set()
     seen_student_course: set[tuple[int, int]] = set()
     room_slot_seats: dict[tuple[int, int], list[SeatAssignment]] = {}
+    seat_counts_by_course_room: Counter[tuple[int, int, int]] = Counter()
 
     for sa in seat_assigns:
         key_sc = (sa.student_id, sa.course_id)
@@ -290,8 +317,7 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
                 ValidationViolation(
                     rule="DUPLICATE_STUDENT_SEAT",
                     message=(
-                        f"Student {sa.student_id} seated multiple times "
-                        f"for course {sa.course_id}."
+                        f"Student {sa.student_id} seated multiple times for course {sa.course_id}."
                     ),
                 )
             )
@@ -310,9 +336,37 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
             )
         seen_seats.add(key_seat)
 
+        if sa.exam_slot_id not in slots:
+            violations.append(
+                ValidationViolation(
+                    rule="SEAT_EXAM_SLOT_INVALID",
+                    message=f"Seat assignment uses invalid exam slot {sa.exam_slot_id}.",
+                )
+            )
+        elif sa.course_id in course_slot and sa.exam_slot_id != course_slot[sa.course_id]:
+            violations.append(
+                ValidationViolation(
+                    rule="SEAT_SLOT_MISMATCH",
+                    message=(
+                        f"Student {sa.student_id} seat for course {sa.course_id} is in slot "
+                        f"{sa.exam_slot_id}, not its scheduled slot {course_slot[sa.course_id]}."
+                    ),
+                )
+            )
+        if (sa.student_id, sa.course_id) not in eligible_student_courses:
+            violations.append(
+                ValidationViolation(
+                    rule="UNREGISTERED_STUDENT_SEAT",
+                    message=(
+                        f"Student {sa.student_id} has a seat for unregistered course "
+                        f"{sa.course_id}."
+                    ),
+                )
+            )
+
         room = rooms.get(sa.room_id)
         st = students.get(sa.student_id)
-        if room is None or not room.is_active:
+        if room is None or not room.is_active or room.id in excluded_rooms:
             violations.append(
                 ValidationViolation(
                     rule="INVALID_ROOM",
@@ -325,12 +379,21 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
                 ValidationViolation(
                     rule="SEAT_OUT_OF_BOUNDS",
                     message=(
-                        f"Seat ({sa.seat_row},{sa.seat_col}) out of bounds "
-                        f"for room {room.code}."
+                        f"Seat ({sa.seat_row},{sa.seat_col}) out of bounds for room {room.code}."
                     ),
                 )
             )
         if st is not None:
+            if sa.department_id != st.department_id:
+                violations.append(
+                    ValidationViolation(
+                        rule="SEAT_DEPARTMENT_MISMATCH",
+                        message=(
+                            f"Seat assignment department {sa.department_id} does not match "
+                            f"student {st.roll_number}'s department {st.department_id}."
+                        ),
+                    )
+                )
             if st.requires_sick_room and not room.is_sick_room:
                 violations.append(
                     ValidationViolation(
@@ -345,7 +408,9 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
                 violations.append(
                     ValidationViolation(
                         rule="SICK_ROOM_ISOLATION",
-                        message=f"Regular student {st.roll_number} placed in sick room {room.code}.",
+                        message=(
+                            f"Regular student {st.roll_number} placed in sick room {room.code}."
+                        ),
                     )
                 )
             if (
@@ -364,6 +429,7 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
                     )
                 )
         room_slot_seats.setdefault((sa.exam_slot_id, sa.room_id), []).append(sa)
+        seat_counts_by_course_room[(sa.course_id, sa.exam_slot_id, sa.room_id)] += 1
 
     for reg in registrations:
         if reg.course_id in course_slot and reg.student_id in students:
@@ -379,15 +445,64 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
                 )
 
     min_depts_per_room = int(policy_snap["min_departments_per_room"])
+    room_assignment_counts: dict[tuple[int, int, int], int] = {}
+    for assignment in room_assigns:
+        key = (assignment.course_id, assignment.exam_slot_id, assignment.room_id)
+        room_assignment_counts[key] = assignment.allocated_count
+        room = rooms.get(assignment.room_id)
+        if room is None or not room.is_active or assignment.room_id in excluded_rooms:
+            violations.append(
+                ValidationViolation(
+                    rule="INVALID_ROOM_ASSIGNMENT",
+                    message=(
+                        "Room assignment uses missing, inactive, or excluded room "
+                        f"{assignment.room_id}."
+                    ),
+                )
+            )
+        if assignment.exam_slot_id not in slots:
+            violations.append(
+                ValidationViolation(
+                    rule="ROOM_ASSIGNMENT_SLOT_INVALID",
+                    message=f"Room assignment uses invalid exam slot {assignment.exam_slot_id}.",
+                )
+            )
+        elif (
+            assignment.course_id in course_slot
+            and course_slot[assignment.course_id] != assignment.exam_slot_id
+        ):
+            violations.append(
+                ValidationViolation(
+                    rule="ROOM_ASSIGNMENT_SLOT_MISMATCH",
+                    message=(
+                        f"Course {assignment.course_id} has a room in slot "
+                        f"{assignment.exam_slot_id}, not its scheduled slot."
+                    ),
+                )
+            )
+    for key in seat_counts_by_course_room.keys() | room_assignment_counts.keys():
+        assigned_count = room_assignment_counts.get(key)
+        seated_count = seat_counts_by_course_room.get(key, 0)
+        if assigned_count is None or assigned_count != seated_count:
+            violations.append(
+                ValidationViolation(
+                    rule="ROOM_ASSIGNMENT_SEAT_COUNT_MISMATCH",
+                    message=(
+                        f"Room assignment for course {key[0]} in slot {key[1]} and room "
+                        f"{key[2]} records {assigned_count} students; {seated_count} seats exist."
+                    ),
+                )
+            )
     for (sid, rid), seats_in_room in room_slot_seats.items():
         room = rooms[rid]
-        if len(seats_in_room) > room.regular_capacity:
+        room_capacity = room_capacity_overrides.get(rid, room.regular_capacity)
+        if len(seats_in_room) > room_capacity:
             violations.append(
                 ValidationViolation(
                     rule="ROOM_CAPACITY_EXCEEDED",
                     message=(
                         f"Room {room.code} in slot {sid} has {len(seats_in_room)} "
-                        f"> {room.regular_capacity}."
+                        f"> {room_capacity}."
                     ),
                 )
             )
@@ -418,11 +533,11 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
 
     # 4. Faculty coverage, reserves, availability, and quotas
     checks_run.append("FACULTY_DUTIES_QUOTAS_AVAILABILITY")
-    active_slots = {ea.exam_slot_id for ea in exam_assigns}
+    active_slots = {ea.exam_slot_id for ea in exam_assigns if ea.exam_slot_id not in excluded_slots}
     used_rooms_by_slot: dict[int, set[int]] = {}
     for ra in room_assigns:
         used_rooms_by_slot.setdefault(ra.exam_slot_id, set()).add(ra.room_id)
-    for (sid, rid) in room_slot_seats:
+    for sid, rid in room_slot_seats:
         used_rooms_by_slot.setdefault(sid, set()).add(rid)
 
     fac_per_slot_room: Counter[tuple[int, int]] = Counter()
@@ -444,7 +559,17 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
         fac_seen_slot.add((fa.faculty_id, fa.exam_slot_id))
         fac_duty_counts[fa.faculty_id] += 1
 
-        fac = faculty_map.get(fa.faculty_id)
+        fac = all_faculty.get(fa.faculty_id)
+        if fac is None or not fac.is_active or fa.faculty_id in excluded_faculty:
+            violations.append(
+                ValidationViolation(
+                    rule="INVALID_FACULTY_ASSIGNMENT",
+                    message=(
+                        f"Faculty assignment uses missing, inactive, or excluded profile "
+                        f"{fa.faculty_id}."
+                    ),
+                )
+            )
         if fac is not None and fa.exam_slot_id in unavail_slots_by_user.get(fac.user_id, set()):
             violations.append(
                 ValidationViolation(
@@ -512,23 +637,30 @@ def validate_schedule_version(db: Session, version_id: int) -> ValidationReport:
                 ValidationViolation(
                     rule="TA_SIMULTANEOUS_DUTY",
                     message=(
-                        f"TA {ta_a.ta_id} assigned multiple duties "
-                        f"in slot {ta_a.exam_slot_id}."
+                        f"TA {ta_a.ta_id} assigned multiple duties in slot {ta_a.exam_slot_id}."
                     ),
                 )
             )
         ta_seen_slot.add((ta_a.ta_id, ta_a.exam_slot_id))
         ta_duty_counts[ta_a.ta_id] += 1
 
-        ta = ta_map.get(ta_a.ta_id)
+        ta = all_tas.get(ta_a.ta_id)
+        if ta is None or not ta.is_active or ta_a.ta_id in excluded_tas:
+            violations.append(
+                ValidationViolation(
+                    rule="INVALID_TA_ASSIGNMENT",
+                    message=(
+                        f"TA assignment uses missing, inactive, or excluded profile {ta_a.ta_id}."
+                    ),
+                )
+            )
         if ta is not None:
             if ta_a.exam_slot_id in unavail_slots_by_user.get(ta.user_id, set()):
                 violations.append(
                     ValidationViolation(
                         rule="TA_UNAVAILABLE",
                         message=(
-                            f"TA {ta.ta_code} assigned in unavailable slot "
-                            f"{ta_a.exam_slot_id}."
+                            f"TA {ta.ta_code} assigned in unavailable slot {ta_a.exam_slot_id}."
                         ),
                     )
                 )

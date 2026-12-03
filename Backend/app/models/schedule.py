@@ -22,6 +22,7 @@ class RunStatus(StrEnum):
     SUCCEEDED = "SUCCEEDED"
     INFEASIBLE = "INFEASIBLE"
     FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
 
 
 class VersionStatus(StrEnum):
@@ -52,6 +53,7 @@ class ScheduleRun(Base, TimestampMixin):
         ForeignKey("schedule_versions.id", ondelete="SET NULL"), nullable=True
     )
     random_seed: Mapped[int] = mapped_column(Integer, nullable=False)
+    repair_config_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     status: Mapped[str] = mapped_column(
         String(20), default=RunStatus.QUEUED.value, nullable=False, index=True
     )

@@ -26,6 +26,36 @@ export interface AuthSessionResponse {
   expiresAt?: string;
 }
 
+interface BackendTokenResponse {
+  access_token: string;
+}
+
+interface BackendUserSummary {
+  id: number;
+  email: string;
+  full_name: string;
+  role: string;
+  is_active: boolean;
+}
+
+function toAuthUser(user: BackendUserSummary): AuthUser {
+  const role: AuthUser['role'] =
+    user.role === 'SUPER_ADMIN' || user.role === 'COORDINATOR'
+      ? 'admin'
+      : user.role === 'DEPT_COORDINATOR'
+        ? 'coordinator'
+        : user.role === 'FACULTY'
+          ? 'faculty'
+          : 'viewer';
+  return {
+    id: String(user.id),
+    name: user.full_name,
+    email: user.email,
+    role,
+    designation: user.role.replaceAll('_', ' ').toLowerCase(),
+  };
+}
+
 export const authService = {
   async login(
     credentials: LoginRequest,
@@ -41,11 +71,19 @@ export const authService = {
         { code: 'MODE_MISMATCH' }
       );
     }
-    return apiClient.requestJson<AuthSessionResponse>('/auth/login', {
+    const tokens = await apiClient.requestJson<BackendTokenResponse>('/auth/login', {
       method: 'POST',
       body: JSON.stringify(credentials),
       signal,
     });
+    apiClient.setAccessToken(tokens.access_token);
+    try {
+      const user = await apiClient.requestJson<BackendUserSummary>('/auth/me', { signal });
+      return { user: toAuthUser(user) };
+    } catch (error) {
+      apiClient.setAccessToken(null);
+      throw error;
+    }
   },
 
   async restoreSession(mode: DataMode, signal?: AbortSignal): Promise<AuthSessionResponse | null> {
@@ -53,11 +91,15 @@ export const authService = {
       return null;
     }
     try {
-      return await apiClient.requestJson<AuthSessionResponse>('/auth/me', {
-        method: 'GET',
+      const tokens = await apiClient.requestJson<BackendTokenResponse>('/auth/refresh', {
+        method: 'POST',
         signal,
       });
+      apiClient.setAccessToken(tokens.access_token);
+      const user = await apiClient.requestJson<BackendUserSummary>('/auth/me', { signal });
+      return { user: toAuthUser(user) };
     } catch (err) {
+      apiClient.setAccessToken(null);
       if (err instanceof ApiAdapterError && err.statusCode === 401) {
         return null;
       }
@@ -66,8 +108,15 @@ export const authService = {
   },
 
   async logout(mode: DataMode): Promise<void> {
-    if (mode === 'development-seed') return;
-    await apiClient.requestJson<void>('/auth/logout', { method: 'POST' });
+    if (mode === 'development-seed') {
+      apiClient.setAccessToken(null);
+      return;
+    }
+    try {
+      await apiClient.requestJson<void>('/auth/logout', { method: 'POST' });
+    } finally {
+      apiClient.setAccessToken(null);
+    }
   },
 };
 
@@ -148,6 +197,8 @@ export const publicPortalService = {
     params: {
       rollNumber: string;
       institutionCode?: string;
+      dateOfBirth?: string;
+      verificationCode?: string;
       mode: DataMode;
       localContext?: PublicPortalContext;
     },
@@ -155,11 +206,18 @@ export const publicPortalService = {
   ): Promise<PublicSeatLookupResponse> {
     const cleanRoll = params.rollNumber.trim().toUpperCase();
     if (params.mode === 'live-api') {
-      const qs = new URLSearchParams({ rollNumber: cleanRoll });
-      if (params.institutionCode) qs.set('institutionCode', params.institutionCode);
       return apiClient.requestJson<PublicSeatLookupResponse>(
-        `/public/seat-lookup?${qs.toString()}`,
-        { method: 'GET', signal }
+        '/public/seat-lookup',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            rollNumber: cleanRoll,
+            institutionCode: params.institutionCode,
+            dateOfBirth: params.dateOfBirth,
+            verificationCode: params.verificationCode,
+          }),
+          signal,
+        }
       );
     }
     if (!params.localContext) {

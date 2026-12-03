@@ -80,6 +80,24 @@ export function mapHttpStatusToErrorCode(status: number): ApiErrorCode {
   return 'SERVER_ERROR';
 }
 
+function isApiErrorCode(code: string): code is ApiErrorCode {
+  return [
+    'NETWORK_ERROR',
+    'TIMEOUT',
+    'ABORTED',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'CONFLICT_DUPLICATE',
+    'VALIDATION_ERROR',
+    'SOLVER_INFEASIBLE',
+    'PARTIAL_IMPORT',
+    'RATE_LIMITED',
+    'SERVER_ERROR',
+    'MODE_MISMATCH',
+  ].includes(code);
+}
+
 export interface PaginatedQuery {
   page?: number;
   limit?: number;
@@ -101,7 +119,7 @@ export function buildQueryString(query?: PaginatedQuery): string {
   if (!query) return '';
   const params = new URLSearchParams();
   if (query.page !== undefined) params.set('page', String(query.page));
-  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.limit !== undefined) params.set('page_size', String(query.limit));
   if (query.search) params.set('search', query.search.trim());
   if (query.sortBy) params.set('sortBy', query.sortBy);
   if (query.sortOrder) params.set('sortOrder', query.sortOrder);
@@ -124,7 +142,7 @@ function resolveEnvApiBaseUrl(): string {
   } catch {
     // Fallback when evaluated outside Vite ESM environment (e.g., node:test)
   }
-  return 'http://localhost:5000/api/v1';
+  return 'http://localhost:8000/api/v1';
 }
 
 export const DEFAULT_API_BASE_URL = resolveEnvApiBaseUrl();
@@ -157,6 +175,8 @@ export interface RequestOptions extends Omit<RequestInit, 'signal'> {
 export class ExamSyncApiClient {
   private config: ApiClientConfig;
   private onUnauthorizedHook: ((err: ApiAdapterError) => void) | null = null;
+  private accessToken: string | null = null;
+  private refreshInFlight: Promise<boolean> | null = null;
 
   constructor(config?: Partial<ApiClientConfig>) {
     this.config = {
@@ -180,6 +200,43 @@ export class ExamSyncApiClient {
 
   setUnauthorizedHandler(handler: ((err: ApiAdapterError) => void) | null): void {
     this.onUnauthorizedHook = handler;
+  }
+
+  setAccessToken(token: string | null): void {
+    this.accessToken = token;
+  }
+
+  getAccessToken(): string | null {
+    return this.accessToken;
+  }
+
+  private async refreshAccessToken(signal: AbortSignal): Promise<boolean> {
+    if (!this.refreshInFlight) {
+      this.refreshInFlight = (async () => {
+        const response = await fetch(`${this.config.baseUrl}/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'ExamSync-UI',
+          },
+        });
+        if (!response.ok) {
+          this.accessToken = null;
+          return false;
+        }
+        const tokens = (await response.json()) as { access_token?: string };
+        if (!tokens.access_token) {
+          throw new Error('Backend refresh response did not include an access token.');
+        }
+        this.accessToken = tokens.access_token;
+        return true;
+      })().finally(() => {
+        this.refreshInFlight = null;
+      });
+    }
+    return this.refreshInFlight;
   }
 
   async requestJson<T>(path: string, init?: RequestOptions): Promise<T> {
@@ -215,16 +272,28 @@ export class ExamSyncApiClient {
     const url = `${this.config.baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
 
     try {
-      const response = await fetch(url, {
-        ...init,
-        credentials: 'include',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'ExamSync-UI',
-          ...(init?.headers ?? {}),
-        },
+      const requestHeaders = () => ({
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'ExamSync-UI',
+        ...(this.accessToken ? { Authorization: `Bearer ${this.accessToken}` } : {}),
+        ...(init?.headers ?? {}),
       });
+      const sendRequest = () =>
+        fetch(url, {
+          ...init,
+          credentials: 'include',
+          signal: controller.signal,
+          headers: requestHeaders(),
+        });
+      let response = await sendRequest();
+      if (
+        response.status === 401 &&
+        this.accessToken &&
+        !path.endsWith('/auth/refresh') &&
+        (await this.refreshAccessToken(controller.signal))
+      ) {
+        response = await sendRequest();
+      }
 
       if (!response.ok) {
         const retryHeader = response.headers.get('Retry-After');
@@ -236,18 +305,31 @@ export class ExamSyncApiClient {
         try {
           const body = (await response.json()) as {
             message?: string;
-            error?: string;
+            error?: string | { code?: string; message?: string; details?: unknown };
             code?: ApiErrorCode;
             errors?: ApiFieldError[];
           };
-          if (body.message || body.error) {
-            payloadMessage = body.message ?? body.error ?? payloadMessage;
+          const nestedError = typeof body.error === 'object' ? body.error : undefined;
+          if (body.message || typeof body.error === 'string' || nestedError?.message) {
+            payloadMessage =
+              body.message ??
+              (typeof body.error === 'string' ? body.error : nestedError?.message) ??
+              payloadMessage;
           }
           if (Array.isArray(body.errors)) {
             fieldErrors = body.errors;
+          } else if (Array.isArray(nestedError?.details)) {
+            fieldErrors = nestedError.details.map((detail) => {
+              const issue = detail as { loc?: unknown[]; msg?: string };
+              return {
+                field: Array.isArray(issue.loc) ? issue.loc.slice(1).join('.') : '',
+                message: issue.msg ?? 'Invalid value',
+              };
+            });
           }
-          if (body.code) {
-            explicitCode = body.code;
+          const code = body.code ?? nestedError?.code;
+          if (code && isApiErrorCode(code)) {
+            explicitCode = code;
           }
         } catch {
           // Response body was not JSON
@@ -260,6 +342,7 @@ export class ExamSyncApiClient {
         });
 
         if (response.status === 401 && this.onUnauthorizedHook) {
+          this.accessToken = null;
           this.onUnauthorizedHook(apiErr);
         }
         throw apiErr;
@@ -301,6 +384,19 @@ export class ExamSyncApiClient {
         externalSignal.removeEventListener('abort', onExternalAbort);
       }
     }
+  }
+
+  private async requestList<T>(path: string, signal?: AbortSignal): Promise<T[]> {
+    const response = await this.requestJson<T[] | { items: T[] }>(path, { signal });
+    if (Array.isArray(response)) return response;
+    if (response && Array.isArray(response.items)) return response.items;
+    throw new ApiAdapterError(
+      'Backend returned an invalid list response.',
+      502,
+      `${this.config.baseUrl}${path}`,
+      this.config.mode,
+      { code: 'SERVER_ERROR' }
+    );
   }
 
   async checkHealth(signal?: AbortSignal): Promise<{
@@ -368,7 +464,7 @@ export class ExamSyncApiClient {
 
   // Departments
   async fetchDepartments(query?: PaginatedQuery, signal?: AbortSignal): Promise<Department[]> {
-    return this.requestJson<Department[]>(`/departments${buildQueryString(query)}`, { signal });
+    return this.requestList<Department>(`/departments${buildQueryString(query)}`, signal);
   }
   async createDepartment(dept: Department): Promise<Department> {
     if (this.config.mode === 'development-seed') return dept;
@@ -394,7 +490,7 @@ export class ExamSyncApiClient {
 
   // Semesters
   async fetchSemesters(query?: PaginatedQuery, signal?: AbortSignal): Promise<Semester[]> {
-    return this.requestJson<Semester[]>(`/semesters${buildQueryString(query)}`, { signal });
+    return this.requestList<Semester>(`/semesters${buildQueryString(query)}`, signal);
   }
   async createSemester(semester: Semester): Promise<Semester> {
     if (this.config.mode === 'development-seed') return semester;
@@ -406,7 +502,7 @@ export class ExamSyncApiClient {
 
   // Students
   async fetchStudents(query?: PaginatedQuery, signal?: AbortSignal): Promise<Student[]> {
-    return this.requestJson<Student[]>(`/students${buildQueryString(query)}`, { signal });
+    return this.requestList<Student>(`/students${buildQueryString(query)}`, signal);
   }
   async createStudent(student: Student): Promise<Student> {
     if (this.config.mode === 'development-seed') return student;
@@ -432,7 +528,7 @@ export class ExamSyncApiClient {
 
   // Courses
   async fetchCourses(query?: PaginatedQuery, signal?: AbortSignal): Promise<Course[]> {
-    return this.requestJson<Course[]>(`/courses${buildQueryString(query)}`, { signal });
+    return this.requestList<Course>(`/courses${buildQueryString(query)}`, signal);
   }
   async createCourse(course: Course): Promise<Course> {
     if (this.config.mode === 'development-seed') return course;
@@ -451,7 +547,7 @@ export class ExamSyncApiClient {
 
   // Registrations
   async fetchRegistrations(query?: PaginatedQuery, signal?: AbortSignal): Promise<Registration[]> {
-    return this.requestJson<Registration[]>(`/registrations${buildQueryString(query)}`, { signal });
+    return this.requestList<Registration>(`/registrations${buildQueryString(query)}`, signal);
   }
   async createRegistration(reg: Registration): Promise<Registration> {
     if (this.config.mode === 'development-seed') return reg;
@@ -477,7 +573,7 @@ export class ExamSyncApiClient {
 
   // Faculty & Teaching Assistants
   async fetchFaculty(query?: PaginatedQuery, signal?: AbortSignal): Promise<Faculty[]> {
-    return this.requestJson<Faculty[]>(`/faculty${buildQueryString(query)}`, { signal });
+    return this.requestList<Faculty>(`/faculty${buildQueryString(query)}`, signal);
   }
   async updateFaculty(id: string, patch: Partial<Faculty>): Promise<Faculty> {
     if (this.config.mode === 'development-seed') return { id, ...patch } as Faculty;
@@ -490,9 +586,7 @@ export class ExamSyncApiClient {
     query?: PaginatedQuery,
     signal?: AbortSignal
   ): Promise<TeachingAssistant[]> {
-    return this.requestJson<TeachingAssistant[]>(`/teaching-assistants${buildQueryString(query)}`, {
-      signal,
-    });
+    return this.requestList<TeachingAssistant>(`/tas${buildQueryString(query)}`, signal);
   }
   async updateTeachingAssistant(
     id: string,
@@ -510,7 +604,7 @@ export class ExamSyncApiClient {
 
   // Rooms & Seat Layout
   async fetchRooms(query?: PaginatedQuery, signal?: AbortSignal): Promise<Room[]> {
-    return this.requestJson<Room[]>(`/rooms${buildQueryString(query)}`, { signal });
+    return this.requestList<Room>(`/rooms${buildQueryString(query)}`, signal);
   }
   async updateRoomLayout(
     roomId: string,

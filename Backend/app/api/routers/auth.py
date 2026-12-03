@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.auth import get_current_user, public_endpoint
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.core.exceptions import AppError
 from app.core.rate_limit import limiter
 from app.models.auth import User
 from app.schemas.auth import (
@@ -55,10 +56,11 @@ def bootstrap_super_admin(
 def login(
     payload: LoginRequest,
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> TokenResponse:
-    return AuthService.login(
+    result = AuthService.login(
         db,
         email=payload.email,
         password=payload.password,
@@ -66,6 +68,16 @@ def login(
         ip_address=_client_ip(request),
         user_agent=request.headers.get("User-Agent"),
     )
+    response.set_cookie(
+        "examsync_refresh",
+        result.refresh_token,
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+        httponly=True,
+        secure=settings.APP_ENV == "production",
+        samesite="lax",
+        path=f"{settings.API_V1_PREFIX}/auth",
+    )
+    return result
 
 
 @router.post(
@@ -78,16 +90,34 @@ def login(
 def refresh_token(
     payload: RefreshRequest,
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> TokenResponse:
-    return AuthService.refresh(
+    raw_refresh_token = payload.refresh_token or request.cookies.get("examsync_refresh")
+    if not raw_refresh_token:
+        raise AppError(
+            code="REFRESH_TOKEN_REQUIRED",
+            message="A refresh token is required.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+    result = AuthService.refresh(
         db,
-        raw_refresh_token=payload.refresh_token,
+        raw_refresh_token=raw_refresh_token,
         settings=settings,
         ip_address=_client_ip(request),
         user_agent=request.headers.get("User-Agent"),
     )
+    response.set_cookie(
+        "examsync_refresh",
+        result.refresh_token,
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+        httponly=True,
+        secure=settings.APP_ENV == "production",
+        samesite="lax",
+        path=f"{settings.API_V1_PREFIX}/auth",
+    )
+    return result
 
 
 @router.post(
@@ -96,18 +126,22 @@ def refresh_token(
     summary="Revoke current refresh session family or all user sessions",
 )
 def logout(
-    payload: LogoutRequest,
+    response: Response,
     request: Request,
+    payload: LogoutRequest = LogoutRequest(),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> None:
+    raw_refresh_token = payload.refresh_token or request.cookies.get("examsync_refresh")
     AuthService.logout(
         db,
         user=current_user,
-        raw_refresh_token=payload.refresh_token,
+        raw_refresh_token=raw_refresh_token,
         revoke_all_sessions=payload.revoke_all_sessions,
         ip_address=_client_ip(request),
     )
+    response.delete_cookie("examsync_refresh", path=f"{settings.API_V1_PREFIX}/auth")
 
 
 @router.post(

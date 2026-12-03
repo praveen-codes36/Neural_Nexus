@@ -43,6 +43,8 @@ export function StudentPortalPage() {
 
   const [selectedInstitutionCode, setSelectedInstitutionCode] = useState(institution.code);
   const [rollInput, setRollInput] = useState('CSE26B001');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [lookupResult, setLookupResult] = useState<PublicSeatLookupResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -65,6 +67,11 @@ export function StudentPortalPage() {
         setLookupResult(null);
         return;
       }
+      if (dataMode === 'live-api' && !dateOfBirth && !verificationCode) {
+        setValidationError('Enter your date of birth or institution-issued verification code.');
+        setLookupResult(null);
+        return;
+      }
 
       const now = Date.now();
       if (!bypassCooldown && now - lastSubmitTsRef.current < LOOKUP_COOLDOWN_MS) {
@@ -82,6 +89,8 @@ export function StudentPortalPage() {
             rollNumber: check.normalized,
             institutionCode:
               configuredInstitutions.length > 1 ? selectedInstitutionCode : undefined,
+            dateOfBirth: dateOfBirth || undefined,
+            verificationCode: verificationCode || undefined,
             mode: dataMode,
             localContext:
               dataMode === 'development-seed'
@@ -109,7 +118,13 @@ export function StudentPortalPage() {
             ? 'UNAUTHORIZED'
             : isApiErr && err.statusCode === 403
               ? 'UNAUTHORIZED'
-              : 'API_UNAVAILABLE';
+              : isApiErr && err.statusCode === 409
+                ? 'NOT_PUBLISHED'
+                : isApiErr && err.statusCode === 422
+                  ? 'INVALID_ID'
+                  : isApiErr && err.statusCode === 404
+                    ? 'NOT_FOUND'
+                    : 'API_UNAVAILABLE';
         setLookupResult({
           status,
           message:
@@ -136,6 +151,8 @@ export function StudentPortalPage() {
     [
       configuredInstitutions.length,
       selectedInstitutionCode,
+      dateOfBirth,
+      verificationCode,
       dataMode,
       institution,
       examination,
@@ -256,6 +273,43 @@ export function StudentPortalPage() {
                 Lookup Seat Assignment
               </Button>
             </div>
+
+            {dataMode === 'live-api' && (
+              <>
+                <div className="sm:col-span-6">
+                  <label
+                    htmlFor="student-date-of-birth"
+                    className="block text-xs font-semibold text-[#0B2545] mb-1.5"
+                  >
+                    Date of Birth (if required by your institution)
+                  </label>
+                  <input
+                    id="student-date-of-birth"
+                    type="date"
+                    value={dateOfBirth}
+                    onChange={(event) => setDateOfBirth(event.target.value)}
+                    className="w-full px-3 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-md text-[#0B2545]"
+                  />
+                </div>
+                <div className="sm:col-span-6">
+                  <label
+                    htmlFor="student-verification-code"
+                    className="block text-xs font-semibold text-[#0B2545] mb-1.5"
+                  >
+                    Verification Code (if required by your institution)
+                  </label>
+                  <input
+                    id="student-verification-code"
+                    type="password"
+                    value={verificationCode}
+                    onChange={(event) => setVerificationCode(event.target.value)}
+                    autoComplete="one-time-code"
+                    maxLength={64}
+                    className="w-full px-3 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-md text-[#0B2545]"
+                  />
+                </div>
+              </>
+            )}
           </form>
 
           {validationError && (

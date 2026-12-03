@@ -11,6 +11,7 @@ import type {
   TeachingAssistant,
 } from '../types/domain';
 import { runSchedulingPipeline, type SchedulingInput, type SchedulingOutput } from '../utils/schedulerEngine';
+import { apiClient } from './apiClient';
 
 export type GenerationJobPhase =
   | 'QUEUED'
@@ -70,6 +71,7 @@ export interface SolverStatusSnapshot {
 
 export interface SolverStartRequest {
   examinationId: string;
+  semesterId?: number;
   selectedDepartmentIds: string[];
   policy: Policy;
   slots: ExaminationSlot[];
@@ -291,52 +293,31 @@ export class BackendHttpSolverAdapter implements SolverAdapter {
   }
 
   private async requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    const url = `${this.baseUrl}${path}`;
-
     try {
-      const response = await fetch(url, {
-        ...init,
-        credentials: 'include',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'ExamSync-UI',
-          ...(init?.headers ?? {}),
-        },
-      });
-      if (!response.ok) {
-        const text = await response.text().catch(() => '');
-        throw new SolverAdapterError(
-          `Optimization service returned HTTP ${response.status} (${response.statusText})${text ? `: ${text}` : ''}`,
-          response.status,
-          url
-        );
-      }
-      return (await response.json()) as T;
+      return await apiClient.requestJson<T>(path, { ...init, timeoutMs: this.timeoutMs });
     } catch (err) {
-      if (err instanceof SolverAdapterError) throw err;
-      const reason =
-        err instanceof Error
-          ? err.name === 'AbortError'
-            ? `Timed out after ${this.timeoutMs}ms`
-            : err.message
-          : 'Network error';
       throw new SolverAdapterError(
-        `External optimization service unreachable at ${url}: ${reason}`,
-        0,
-        url
+        err instanceof Error ? err.message : 'Schedule API request failed.',
+        err instanceof Error && 'statusCode' in err && typeof err.statusCode === 'number'
+          ? err.statusCode
+          : 0,
+        `${this.baseUrl}${path}`
       );
-    } finally {
-      clearTimeout(timer);
     }
   }
 
   async startGeneration(request: SolverStartRequest): Promise<SolverStartResponse> {
+    const semesterId = request.semesterId ?? Number(request.examinationId);
+    if (!Number.isSafeInteger(semesterId) || semesterId < 1) {
+      throw new SolverAdapterError(
+        'Live schedule generation requires a numeric backend semester ID.',
+        400,
+        `${this.baseUrl}/scheduling/jobs`
+      );
+    }
     return this.requestJson<SolverStartResponse>('/scheduling/jobs', {
       method: 'POST',
-      body: JSON.stringify(request),
+      body: JSON.stringify({ semesterId, randomSeed: 42 }),
     });
   }
 
@@ -364,19 +345,31 @@ export class BackendHttpSolverAdapter implements SolverAdapter {
     if (typeof EventSource === 'undefined') {
       return () => {};
     }
-    const source = new EventSource(
-      `${this.baseUrl}/scheduling/jobs/${encodeURIComponent(jobId)}/events`
-    );
-    source.onmessage = (event) => {
-      try {
-        const parsed = JSON.parse(event.data) as SolverStatusSnapshot;
-        onEvent(parsed);
-      } catch {
-        // Ignore malformed SSE keepalive frames
-      }
-    };
+    let source: EventSource | null = null;
+    let cancelled = false;
+    void this.requestJson<{ ticket: string }>(
+      `/scheduling/jobs/${encodeURIComponent(jobId)}/events-ticket`,
+      { method: 'POST' }
+    ).then(({ ticket }) => {
+      if (cancelled) return;
+      const url = new URL(
+        `${this.baseUrl}/scheduling/jobs/${encodeURIComponent(jobId)}/events`
+      );
+      url.searchParams.set('ticket', ticket);
+      source = new EventSource(url.toString(), { withCredentials: true });
+      source.onmessage = (event) => {
+        try {
+          onEvent(JSON.parse(event.data) as SolverStatusSnapshot);
+        } catch {
+          source?.close();
+        }
+      };
+    }).catch(() => {
+      source?.close();
+    });
     return () => {
-      source.close();
+      cancelled = true;
+      source?.close();
     };
   }
 }

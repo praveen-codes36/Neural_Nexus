@@ -37,6 +37,8 @@ engine/data/outputs/
 engine/outputs/
 generated/
 exports/
+!/Backend/app/exports/
+!/Backend/app/exports/**
 reports/generated/
 *.xlsx
 *.xls
